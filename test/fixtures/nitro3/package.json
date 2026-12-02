@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "name": "nitro3-fixture",
+  "type": "module",
+  "dependencies": {
+    "nitro": "catalog:nuxt",
+    "nuxt": "catalog:nuxt",
+    "valibot": "catalog:nuxt"
+  }
+}
