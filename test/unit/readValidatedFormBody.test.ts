@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
 import { createApp, defineEventHandler, toWebHandler } from 'h3'
-import { readValidatedFormBody } from '../../src/runtime/server/utils/readValidatedFormBody'
+import { readValidatedFormBody } from '../../src/runtime/server/utils/readValidatedFormBody.nitro2'
 
 const schema = v.object({
   email: v.pipe(v.string(), v.email('Invalid email')),
@@ -14,7 +14,7 @@ function post(body: string, type: string) {
   return handler(new Request('http://localhost/', { method: 'POST', headers: { 'content-type': type }, body }))
 }
 
-describe('readValidatedFormBody', () => {
+describe('readValidatedFormBody on nitro 2', () => {
   it('returns the schema output for a JSON body', async () => {
     const response = await post(JSON.stringify({ email: 'ada@example.com', age: '36' }), 'application/json')
     expect(await response.json()).toEqual({ email: 'ada@example.com', age: 36 })
