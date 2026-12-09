@@ -39,6 +39,7 @@ const rangeSchema = v.object({
   range: v.pipe(v.object({ from: v.number(), to: v.number() }), v.check(range => range.from < range.to, 'From must be before To')),
 })
 const submitted = ref<v.InferOutput<typeof submitSchema>>()
+const resetSubmitted = ref<unknown>()
 
 const inferred = { count: 42, label: 'test', tags: ['a', 'b'] }
 const inferredSchema = jsonToValibotSchema(inferred)
@@ -104,5 +105,25 @@ const inferredSchema = jsonToValibotSchema(inferred)
       />
     </section>
 
+    <section id="reset">
+      <FAutoForm
+        :schema="v.object({ settings: v.record(v.string(), v.number()) })"
+        :initial-input="{ settings: { retries: 1 } }"
+        @submit="output => resetSubmitted = output"
+      >
+        <template #actions="{ reset }">
+          <button
+            type="button"
+            @click="reset"
+          >
+            Reset
+          </button>
+          <button type="submit">
+            Save
+          </button>
+        </template>
+      </FAutoForm>
+      <pre id="reset-submitted">{{ resetSubmitted }}</pre>
+    </section>
   </div>
 </template>

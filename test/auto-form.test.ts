@@ -89,6 +89,16 @@ describe('FAutoForm', async () => {
     await page.close()
   }, 30_000)
 
+  it('drops unparsed JSON on reset so the form submits again', async () => {
+    const page = await createPage('/')
+    const form = page.locator('#reset')
+    await form.locator('textarea').fill('{')
+    await form.getByRole('button', { name: 'Reset' }).click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await page.waitForFunction(() => document.querySelector('#reset-submitted')?.textContent?.includes('retries'))
+    expect(await form.getByText('Invalid JSON').count()).toBe(0)
+    await page.close()
+  }, 30_000)
 
   it('shows errors of an object schema on its fieldset', async () => {
     const page = await createPage('/')
