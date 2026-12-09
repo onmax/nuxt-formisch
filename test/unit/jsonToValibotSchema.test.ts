@@ -39,9 +39,10 @@ describe('jsonToValibotSchema', () => {
     [[null]],
     [['ada@example.com', 'Ada']],
     [[{ a: 1 }, { b: 2 }]],
+    [[{ a: 1 }, { a: 2, b: 'x' }]],
     [[{ a: 1 }, { a: null }]],
   ])('accepts every item of the sample %j', (sample) => {
-    expect(v.safeParse(jsonToValibotSchema({ list: sample }), { list: sample }).issues).toBeUndefined()
+    expect(v.parse(jsonToValibotSchema({ list: sample }), { list: sample })).toEqual({ list: sample })
   })
 
   it('infers arrays from their non-null items', () => {

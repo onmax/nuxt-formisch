@@ -45,14 +45,20 @@ function inferArray(items: unknown[], depth: number, maxDepth: number): v.Generi
   return v.array(present.length < items.length ? v.nullable(item) : item)
 }
 
-/** Infers from the first item, or falls back to a wider schema when another item fails it. */
+/** Infers from the first item, or falls back to a wider schema when another item fails it or loses keys to it. */
 function inferItem(present: unknown[], depth: number, maxDepth: number): v.GenericSchema {
   const kinds = new Set(present.map(kindOf))
   if (kinds.size === 0) return v.string()
   if (kinds.size > 1) return v.any()
   const item = infer(present[0], depth + 1, maxDepth)
-  if (present.every(value => v.is(item, value))) return item
+  if (present.every(value => keeps(item, value))) return item
   return kinds.has('string') ? v.string() : v.any()
+}
+
+/** Whether `schema` accepts `value` and outputs it unchanged. `v.object()` passes extra keys but strips them. */
+function keeps(schema: v.GenericSchema, value: unknown) {
+  const result = v.safeParse(schema, value)
+  return result.success && JSON.stringify(result.output) === JSON.stringify(value)
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {
