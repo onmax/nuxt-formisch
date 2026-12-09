@@ -58,7 +58,12 @@ function inferItem(present: unknown[], depth: number, maxDepth: number): v.Gener
 /** Whether `schema` accepts `value` and outputs it unchanged. `v.object()` passes extra keys but strips them. */
 function keeps(schema: v.GenericSchema, value: unknown) {
   const result = v.safeParse(schema, value)
-  return result.success && JSON.stringify(result.output) === JSON.stringify(value)
+  return result.success && JSON.stringify(result.output, sortKeys) === JSON.stringify(value, sortKeys)
+}
+
+/** A `JSON.stringify` replacer that ignores key order. */
+function sortKeys(_key: string, value: unknown) {
+  return v.is(Json.object, value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {

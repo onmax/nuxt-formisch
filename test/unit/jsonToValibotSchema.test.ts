@@ -51,6 +51,7 @@ describe('jsonToValibotSchema', () => {
     expect(node(jsonToValibotSchema([])).item?.type).toBe('string')
     expect(node(jsonToValibotSchema([1, 'a'])).item?.type).toBe('any')
     expect(node(jsonToValibotSchema([{ a: 1 }])).item?.type).toBe('object')
+    expect(node(jsonToValibotSchema([{ a: 1, b: 2 }, { b: 3, a: 4 }])).item?.type).toBe('object')
   })
 
   it('titles object keys in a human way', () => {
