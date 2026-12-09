@@ -29,7 +29,7 @@ export interface ModuleOptions {
 export type { AutoFormThemeConfig } from './runtime/theme'
 export type { FieldConfig, FieldConstraints, FieldOption, FieldType, ResolvedField } from './runtime/utils/introspectSchema'
 export type { JsonToValibotSchemaOptions } from './runtime/utils/jsonToValibotSchema'
-export type { FormIssue, FormValidationErrorData } from './runtime/server/utils/readValidatedFormBody'
+export type { FormIssue, FormValidationErrorData } from './runtime/server/formIssues'
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
@@ -60,7 +60,13 @@ export default defineNuxtModule<ModuleOptions>({
       }
     }
 
-    addServerImports([{ name: 'readValidatedFormBody', from: resolve('./runtime/server/utils/readValidatedFormBody') }])
+    addServerImports([{
+      name: 'readValidatedFormBody',
+      from: {
+        nuxt: resolve('./runtime/server/utils/readValidatedFormBody'),
+        nitro2: resolve('./runtime/server/utils/readValidatedFormBody.nitro2'),
+      },
+    }])
     addTypeTemplate({
       filename: 'types/nuxt-formisch.d.ts',
       getContents: () => `import type { AutoFormThemeConfig } from ${JSON.stringify(resolve('./runtime/theme'))}
