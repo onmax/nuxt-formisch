@@ -64,6 +64,12 @@ describe('FAutoForm', async () => {
     await form.getByText('Too short').waitFor()
 
     await name.fill('Grace')
+    await form.locator('textarea').fill('{')
+    await form.getByRole('button', { name: 'Submit' }).click()
+    await form.getByText('Invalid JSON').waitFor()
+    await page.waitForTimeout(500)
+    expect(await page.locator('#submitted').textContent()).toBe('')
+
     await form.getByRole('button', { name: 'Add Tag' }).click()
     await form.locator('input').nth(1).fill('math')
     await form.locator('textarea').fill('{ "retries": 3 }')

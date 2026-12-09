@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useField } from '@formisch/vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
@@ -16,7 +16,7 @@ const { field, path } = defineProps<{
   path: FieldPath
 }>()
 
-const { form, disabled, ui, hasFieldSlot, renderFieldSlot } = useAutoForm()
+const { form, disabled, ui, hasFieldSlot, renderFieldSlot, invalidJson } = useAutoForm()
 
 const isLeaf = field.type !== 'object' && field.type !== 'array'
 // The getter keeps array items pointing at the right index after a removal.
@@ -49,6 +49,9 @@ const inputType = computed(() => {
 const jsonText = ref('')
 const jsonError = ref<string>()
 if (field.type === 'json') {
+  const jsonId = Symbol('json')
+  watch(jsonError, message => message ? invalidJson.add(jsonId) : invalidJson.delete(jsonId))
+  onBeforeUnmount(() => invalidJson.delete(jsonId))
   watch(input, (value) => {
     if (jsonError.value === undefined && jsonText.value && sameJson(jsonText.value, value)) return
     jsonText.value = JSON.stringify(value ?? null, null, 2)

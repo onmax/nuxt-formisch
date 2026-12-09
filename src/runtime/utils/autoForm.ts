@@ -16,6 +16,8 @@ export interface AutoFormContext {
   /** Whether `<FAutoForm>` got a `field:<key>` slot for this key. */
   hasFieldSlot: (key: string) => boolean
   renderFieldSlot: (field: ResolvedField, path: FieldPath) => VNodeChild
+  /** JSON fields whose text doesn't parse. Submit is skipped while any are left. */
+  invalidJson: Set<symbol>
 }
 
 export const autoFormKey: InjectionKey<AutoFormContext> = Symbol('nuxt-formisch:auto-form')

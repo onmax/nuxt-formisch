@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TSchema extends FormSchema">
-import { computed, provide } from 'vue'
+import { computed, provide, reactive } from 'vue'
 import type { HTMLAttributes, VNodeChild } from 'vue'
 import type * as v from 'valibot'
 import { Form, reset, useForm } from '@formisch/vue'
@@ -86,12 +86,15 @@ const ui = computed(() => {
   ])) as Record<AutoFormSlot, string>
 })
 
+const invalidJson = reactive(new Set<symbol>())
+
 provide(autoFormKey, {
   form,
   disabled: computed(() => disabled),
   ui,
   hasFieldSlot: key => Boolean(slots[`field:${key}`]),
   renderFieldSlot: (field, path) => slots[`field:${field.key}`]?.({ field, path, form }),
+  invalidJson,
 })
 
 function resetForm() {
@@ -99,6 +102,8 @@ function resetForm() {
 }
 
 async function submit(output: v.InferOutput<TSchema>, event: SubmitEvent) {
+  // The store still holds the last valid JSON, which the user can't see.
+  if (invalidJson.size) return
   await onSubmit?.(output, event)
 }
 
