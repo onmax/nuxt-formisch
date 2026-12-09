@@ -67,8 +67,9 @@ export interface ResolvedField extends Omit<FieldConfig, 'type' | 'label'> {
 }
 
 /** The parts of a Valibot schema introspection reads. Every Valibot schema matches it. */
+type PipeItem = { kind: string, type: string, requirement?: unknown, pipe?: readonly PipeItem[] }
 type SchemaNode = AnySchema & {
-  pipe?: readonly { kind: string, type: string, requirement?: unknown }[]
+  pipe?: readonly PipeItem[]
   entries?: Record<string, SchemaNode>
   item?: SchemaNode
   wrapped?: SchemaNode
@@ -109,8 +110,13 @@ function readPipe(schema: SchemaNode, ui: FieldConfig, constraints: FieldConstra
   const description = v.getDescription(schema)
   if (title) ui.label = title
   if (description) ui.description = description
+  readConstraints(schema.pipe, constraints)
+}
 
-  for (const action of schema.pipe ?? []) {
+/** Reads validation actions, including those of a piped schema reused inside another pipe. */
+function readConstraints(pipe: readonly PipeItem[] | undefined, constraints: FieldConstraints) {
+  for (const action of pipe ?? []) {
+    if (action.kind === 'schema') readConstraints(action.pipe, constraints)
     if (action.kind !== 'validation') continue
     switch (action.type) {
       case 'min_value':

@@ -53,6 +53,12 @@ describe('introspectSchema', () => {
     expect(born!.constraints.format).toBe('date')
   })
 
+  it('reads constraints from a piped schema reused in another pipe', () => {
+    const Email = v.pipe(v.string(), v.email(), v.maxLength(80))
+    const [email] = introspectSchema(v.object({ email: v.pipe(Email, v.title('Mail')) }))
+    expect(email!.constraints).toEqual({ format: 'email', maxLength: 80 })
+  })
+
   it('reads title, description and metadata, outer schema first', () => {
     const [age, bio] = introspectSchema(v.object({
       age: v.pipe(v.number(), v.title('Age'), v.description('In years'), v.metadata({ unit: 'y', section: 'Personal', placeholder: '18' })),
