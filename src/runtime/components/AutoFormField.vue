@@ -38,7 +38,7 @@ function update(value: unknown) {
   // A cleared input stores the empty value the schema accepts: `''` fails `v.optional(v.pipe(v.string(), v.email()))`.
   // Parsed JSON is stored as typed, so a JSON `""` stays a string.
   const cleared = field.type !== 'json' && (value === '' || (field.type === 'number' && value === null))
-  const next = !cleared ? value : field.clearsTo === 'null' ? null : field.clearsTo || field.type === 'number' ? undefined : value
+  const next = cleared && (field.clearsTo || field.type === 'number') ? (field.clearsTo === 'null' ? null : undefined) : value
   // SAFETY: Formisch can't type a runtime path. `field.type` picked an input that emits the schema's type.
   store.input = next as never
 }
