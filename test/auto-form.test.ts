@@ -67,6 +67,8 @@ describe('FAutoForm', async () => {
     await form.getByRole('button', { name: 'Add Tag' }).click()
     await form.locator('input').nth(1).fill('math')
     await form.locator('textarea').fill('{ "retries": 3 }')
+    await form.getByLabel('Contact').fill('x')
+    await form.getByLabel('Contact').fill('')
     await form.getByRole('button', { name: 'Submit' }).click()
 
     await page.waitForFunction(() => document.querySelector('#submitted')?.textContent?.includes('Grace'))

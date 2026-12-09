@@ -31,6 +31,7 @@ const submitSchema = v.object({
   tags: v.array(v.string()),
   settings: v.record(v.string(), v.number()),
   agree: v.boolean(),
+  contact: v.optional(v.pipe(v.string(), v.email())),
 })
 const submitted = ref<v.InferOutput<typeof submitSchema>>()
 

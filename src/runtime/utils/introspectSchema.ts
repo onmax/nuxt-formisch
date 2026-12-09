@@ -57,6 +57,8 @@ export interface ResolvedField extends Omit<FieldConfig, 'type' | 'label'> {
   type: FieldType
   label: string
   required: boolean
+  /** Accepts `null` but not `undefined` (`v.nullable()`), so a cleared input stores `null`. */
+  nullable: boolean
   constraints: FieldConstraints
   /** Choices of an `enum` field. */
   options?: FieldOption[]
@@ -79,6 +81,7 @@ type SchemaNode = AnySchema & {
 
 const WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable', 'non_optional', 'non_nullable', 'non_nullish'])
 const OPTIONAL_WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable'])
+const UNDEFINED_WRAPPERS = new Set(['optional', 'exact_optional', 'nullish', 'undefinedable'])
 const OBJECTS = new Set(['object', 'loose_object', 'strict_object'])
 /** Schemas Formisch can't build a field store for. `<FAutoForm>` edits them as JSON. */
 const UNSUPPORTED = new Set(['record', 'object_with_rest', 'tuple_with_rest'])
@@ -185,6 +188,7 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
     inner = inner.wrapped
     levels.push(inner)
   }
+  const nullable = levels.some(level => level.type === 'nullable') && !levels.some(level => UNDEFINED_WRAPPERS.has(level.type))
   // Innermost first so metadata on the outer schema wins.
   for (const level of levels.reverse()) readPipe(level, ui, constraints)
   const fieldConfigs = config
@@ -195,7 +199,7 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
   let type = resolveType(inner, options)
   if (uiType === 'json' || (uiType === 'textarea' && type === 'string')) type = uiType
 
-  const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, constraints }
+  const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, nullable, constraints }
   if (options) field.options = options
   if (type === 'object' && inner.entries) field.fields = resolveEntries(inner.entries, key, config)
   if (type === 'array' && inner.item) field.item = resolveField(inner.item, '', key, config, true)

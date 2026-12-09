@@ -27,6 +27,11 @@ describe('introspectSchema', () => {
     expect(introspectSchema(v.object({ x: schema }))[0]!.required).toBe(false)
   })
 
+  it('marks fields that accept null but not undefined as nullable', () => {
+    const fields = introspectSchema(v.object({ a: v.nullable(v.number()), b: v.nullish(v.number()), c: v.optional(v.nullable(v.number())), d: v.number() }))
+    expect(fields.map(field => field.nullable)).toEqual([true, false, false, false])
+  })
+
   it('turns picklists, enums and literal unions into options', () => {
     const [role, status, size] = introspectSchema(v.object({
       role: v.picklist(['admin', 'user']),
