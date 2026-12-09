@@ -43,7 +43,7 @@ function update(value: unknown) {
 }
 
 const inputType = computed(() => {
-  if (field.type === 'number') return 'number'
+  if (field.type === 'number' || field.type === 'password') return field.type
   return field.constraints.format ?? 'text'
 })
 

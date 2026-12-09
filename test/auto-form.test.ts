@@ -14,6 +14,7 @@ describe('FAutoForm', async () => {
     for (const label of ['Username', 'Email Address', 'Age', 'Role', 'Active', 'Biography']) expect(html).toContain(label)
     expect(html).toContain('type="email"')
     expect(html).toContain('type="number"')
+    expect(html).toContain('type="password"')
     expect(html).toContain('years')
     expect(html).toContain('value="ada@example.com"')
     expect(html).toContain('Shown publicly')

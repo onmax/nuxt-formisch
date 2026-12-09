@@ -5,7 +5,7 @@ import { humanize } from './humanize'
 type AnySchema = v.GenericSchema | v.GenericSchemaAsync
 
 /** How `<FAutoForm>` renders a field. */
-export type FieldType = 'string' | 'textarea' | 'number' | 'boolean' | 'enum' | 'object' | 'array' | 'json'
+export type FieldType = 'string' | 'textarea' | 'password' | 'number' | 'boolean' | 'enum' | 'object' | 'array' | 'json'
 
 /**
  * Per-field UI options. Set them in the schema with `v.metadata({ ... })`
@@ -27,8 +27,8 @@ export interface FieldConfig {
   /** Number of grid columns the field spans. */
   colSpan?: number
   disabled?: boolean
-  /** Render a string as a `<UTextarea>`, or any value as editable JSON. */
-  type?: 'textarea' | 'json'
+  /** Render a string as a `<UTextarea>` or a password input, or any value as editable JSON. */
+  type?: 'textarea' | 'password' | 'json'
   /** Replaces the input. It receives `modelValue`, `onUpdate:modelValue` and `disabled`. */
   component?: Component
   componentProps?: Record<string, unknown>
@@ -98,7 +98,7 @@ const UiMetadata = v.object({
   hidden: v.fallback(v.optional(v.boolean()), undefined),
   colSpan: v.fallback(v.optional(v.number()), undefined),
   disabled: v.fallback(v.optional(v.boolean()), undefined),
-  type: v.fallback(v.optional(v.picklist(['textarea', 'json'])), undefined),
+  type: v.fallback(v.optional(v.picklist(['textarea', 'password', 'json'])), undefined),
 })
 const OptionValue = v.union([v.string(), v.number()])
 const LiteralSchema = v.object({ type: v.literal('literal'), literal: OptionValue })
@@ -197,7 +197,7 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
   const options = enumOptions(inner)
   const { type: uiType, label, ...rest } = ui
   let type = resolveType(inner, options)
-  if (uiType === 'json' || (uiType === 'textarea' && type === 'string')) type = uiType
+  if (uiType === 'json' || ((uiType === 'textarea' || uiType === 'password') && type === 'string')) type = uiType
 
   const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, nullable, constraints }
   if (options) field.options = options

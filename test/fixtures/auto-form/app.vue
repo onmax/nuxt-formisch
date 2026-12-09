@@ -9,6 +9,7 @@ const flatSchema = v.object({
   active: v.boolean(),
   bio: v.pipe(v.optional(v.string()), v.title('Biography')),
   secret: v.pipe(v.string(), v.metadata({ hidden: true })),
+  pin: v.pipe(v.optional(v.string()), v.metadata({ type: 'password' })),
 })
 
 const nestedSchema = v.object({
