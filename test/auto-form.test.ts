@@ -70,7 +70,7 @@ describe('FAutoForm', async () => {
     await form.getByRole('button', { name: 'Submit' }).click()
 
     await page.waitForFunction(() => document.querySelector('#submitted')?.textContent?.includes('Grace'))
-    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 } })
+    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 }, agree: false })
     await page.close()
   }, 30_000)
 })

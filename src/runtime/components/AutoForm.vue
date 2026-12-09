@@ -56,6 +56,8 @@ const slots = defineSlots<{
 const form = useForm({
   schema: toFormSchema(schema),
   initialInput,
+  // The switch shows `undefined` as off, so a required boolean must start as `false` to submit untouched.
+  emptyInput: { boolean: false },
   validate,
   revalidate,
 })

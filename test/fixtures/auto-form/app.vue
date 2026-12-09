@@ -30,6 +30,7 @@ const submitSchema = v.object({
   name: v.pipe(v.string(), v.minLength(2, 'Too short')),
   tags: v.array(v.string()),
   settings: v.record(v.string(), v.number()),
+  agree: v.boolean(),
 })
 const submitted = ref<v.InferOutput<typeof submitSchema>>()
 
