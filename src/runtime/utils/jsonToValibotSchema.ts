@@ -61,9 +61,9 @@ function keeps(schema: v.GenericSchema, value: unknown) {
   return result.success && JSON.stringify(result.output, sortKeys) === JSON.stringify(value, sortKeys)
 }
 
-/** A `JSON.stringify` replacer that ignores key order. */
+/** A `JSON.stringify` replacer that ignores key order. Arrays stay arrays, so `v.object()` turning one into `{}` is caught. */
 function sortKeys(_key: string, value: unknown) {
-  return v.is(Json.object, value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value
+  return !Array.isArray(value) && v.is(Json.object, value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {
