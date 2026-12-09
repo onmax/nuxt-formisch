@@ -18,7 +18,7 @@ const { field, path, parentDisabled = false } = defineProps<{
   parentDisabled?: boolean
 }>()
 
-const { form, disabled, ui, hasFieldSlot, renderFieldSlot, invalidJson, resets } = useAutoForm()
+const { form, disabled, ui, hasFieldSlot, renderFieldSlot, invalidJson } = useAutoForm()
 
 const isLeaf = field.type !== 'object' && field.type !== 'array'
 // The getter keeps array items pointing at the right index after a removal.
@@ -55,7 +55,8 @@ if (field.type === 'json') {
   const jsonId = Symbol('json')
   watch(jsonError, message => message ? invalidJson.add(jsonId) : invalidJson.delete(jsonId))
   onBeforeUnmount(() => invalidJson.delete(jsonId))
-  watch([input, resets], ([value]) => {
+  // `reset()` clears `isTouched`; unparsed text never reached the store, so the input alone may not change.
+  watch([input, () => store?.isTouched], ([value]) => {
     if (jsonError.value === undefined && jsonText.value && sameJson(jsonText.value, value)) return
     jsonText.value = JSON.stringify(value ?? null, null, 2)
     jsonError.value = undefined

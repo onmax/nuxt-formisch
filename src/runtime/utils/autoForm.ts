@@ -1,6 +1,6 @@
 import { inject } from 'vue'
 import { getErrors } from '@formisch/vue'
-import type { ComputedRef, InjectionKey, Ref, VNodeChild } from 'vue'
+import type { ComputedRef, InjectionKey, VNodeChild } from 'vue'
 import type { FormStore } from '@formisch/vue'
 import type { AutoFormSlot } from '../theme'
 import type { ResolvedField } from './introspectSchema'
@@ -18,8 +18,6 @@ export interface AutoFormContext {
   renderFieldSlot: (field: ResolvedField, path: FieldPath) => VNodeChild
   /** JSON fields whose text doesn't parse. Submit is skipped while any are left. */
   invalidJson: Set<symbol>
-  /** Bumped by the actions slot's `reset()`, so JSON fields drop unparsed text. */
-  resets: Readonly<Ref<number>>
 }
 
 export const autoFormKey: InjectionKey<AutoFormContext> = Symbol('nuxt-formisch:auto-form')

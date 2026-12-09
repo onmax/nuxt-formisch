@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TSchema extends FormSchema">
-import { computed, provide, reactive, ref } from 'vue'
+import { computed, provide, reactive } from 'vue'
 import type { HTMLAttributes, VNodeChild } from 'vue'
 import type * as v from 'valibot'
 import { Form, reset, useForm } from '@formisch/vue'
@@ -87,7 +87,6 @@ const ui = computed(() => {
 })
 
 const invalidJson = reactive(new Set<symbol>())
-const resets = ref(0)
 
 provide(autoFormKey, {
   form,
@@ -96,13 +95,10 @@ provide(autoFormKey, {
   hasFieldSlot: key => Boolean(slots[`field:${key}`]),
   renderFieldSlot: (field, path) => slots[`field:${field.key}`]?.({ field, path, form }),
   invalidJson,
-  resets,
 })
 
 function resetForm() {
   reset(form)
-  // Unparsed JSON text never reached the store, so resetting the store alone leaves it on screen.
-  resets.value++
 }
 
 async function submit(output: v.InferOutput<TSchema>, event: SubmitEvent) {
