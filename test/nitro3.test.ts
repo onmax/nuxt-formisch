@@ -19,6 +19,11 @@ describe('module on nitro 3', async () => {
     expect(body).toEqual({ email: 'ada@example.com', age: 36 })
   })
 
+  it('leaves the body readable after validation', async () => {
+    const body = await $fetch('/api/echo', { method: 'POST', body: { email: 'ada@example.com' } })
+    expect(body).toEqual({ email: 'ada@example.com' })
+  })
+
   it('answers 400 with every issue when validation fails', async () => {
     const response = await fetch('/api/profile', {
       method: 'POST',

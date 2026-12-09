@@ -19,7 +19,8 @@ export async function readValidatedFormBody<TSchema extends StandardSchemaV1>(
   event: Pick<RequestEvent, 'req'>,
   schema: TSchema,
 ): Promise<StandardSchemaV1.InferOutput<TSchema>> {
-  const result = await schema['~standard'].validate(await readBody(event))
+  // Read a clone so the handler can still read the body after validating it, as on Nitro 2.
+  const result = await schema['~standard'].validate(await readBody({ req: event.req.clone() }))
   if (!result.issues) return result.value
 
   const issues = toFormIssues(result.issues)
