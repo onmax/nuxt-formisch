@@ -82,20 +82,20 @@ type SchemaNode = AnySchema & {
 const WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable', 'non_optional', 'non_nullable', 'non_nullish'])
 const OPTIONAL_WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable'])
 /** Whether a wrapper lets `undefined` and `null` through (true) or rejects them (false). Unlisted ones defer to the schema they wrap. */
-const EMPTY_RULES: Record<string, { undefined?: boolean, null?: boolean }> = {
-  optional: { undefined: true },
-  undefinedable: { undefined: true },
-  nullable: { null: true },
-  nullish: { undefined: true, null: true },
-  non_optional: { undefined: false },
-  non_nullable: { null: false },
-  non_nullish: { undefined: false, null: false },
-}
+const EMPTY_RULES = new Map<string, { undefined?: boolean, null?: boolean }>([
+  ['optional', { undefined: true }],
+  ['undefinedable', { undefined: true }],
+  ['nullable', { null: true }],
+  ['nullish', { undefined: true, null: true }],
+  ['non_optional', { undefined: false }],
+  ['non_nullable', { null: false }],
+  ['non_nullish', { undefined: false, null: false }],
+])
 
 /** The outermost wrapper with a rule for `value` decides. `levels` runs outer to inner. */
 function accepts(levels: SchemaNode[], value: 'undefined' | 'null') {
   for (const level of levels) {
-    const rule = EMPTY_RULES[level.type]?.[value]
+    const rule = EMPTY_RULES.get(level.type)?.[value]
     if (rule !== undefined) return rule
   }
   return false
