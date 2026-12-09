@@ -254,6 +254,16 @@ function wrapUnsupported(schema: SchemaNode): SchemaNode {
     }
     return { ...v.unknown(), '~run': (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atField(schema['~run'](dataset, config)) }
   }
+  // A piped schema validates with its first pipe item, which keeps the original entries.
+  const [base, ...actions] = schema.pipe ?? []
+  if (base?.kind === 'schema') {
+    // SAFETY: an item of kind `schema` is a Valibot schema.
+    const next = wrapUnsupported(base as SchemaNode)
+    if (next === base) return schema
+    // SAFETY: `actions` are the schema's own pipe items, which already passed `v.pipe()` (or `v.pipeAsync()`) typing.
+    const pipe = (schema.async ? v.pipeAsync : v.pipe) as unknown as (...items: unknown[]) => SchemaNode
+    return pipe(next, ...actions)
+  }
   if (schema.entries) {
     let changed = false
     const entries = Object.fromEntries(Object.entries(schema.entries).map(([key, entry]) => {

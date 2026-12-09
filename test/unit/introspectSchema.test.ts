@@ -161,8 +161,11 @@ describe('toFormSchema', () => {
     expect(v.getDotPath(result.issues![0]!)).toBe('mappings')
   })
 
-  it('shows record issues on the field that edits the record', async () => {
-    const form = useForm({ schema: toFormSchema(v.object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })), initialInput: { tags: { x: 'a' } } })
+  it.each([
+    ['an object', (entries: v.ObjectEntries) => v.object(entries)],
+    ['a piped object', (entries: v.ObjectEntries) => v.pipe(v.object(entries), v.check(() => true))],
+  ])('shows record issues on the field that edits the record in %s', async (_, object) => {
+    const form = useForm({ schema: toFormSchema(object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })), initialInput: { tags: { x: 'a' } } })
     await validate(form)
     expect(getErrors(form, { path: ['tags'] })).toEqual(['Too short'])
   })
