@@ -10,6 +10,15 @@ describe('module on nitro 3', async () => {
     expect(body).toEqual({ email: 'ada@example.com', age: 36 })
   })
 
+  it('reads URL-encoded bodies', async () => {
+    const body = await $fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'email=ada%40example.com&age=36',
+    })
+    expect(body).toEqual({ email: 'ada@example.com', age: 36 })
+  })
+
   it('answers 400 with every issue when validation fails', async () => {
     const response = await fetch('/api/profile', {
       method: 'POST',
@@ -18,7 +27,7 @@ describe('module on nitro 3', async () => {
     })
     expect(response.status).toBe(400)
     const error = await response.json()
-    expect(error.message).toBe('Invalid email')
+    expect(error).toMatchObject({ status: 400, statusText: 'Validation Error', message: 'Invalid email' })
     expect(error.data.issues).toEqual([
       { message: 'Invalid email', path: ['email'] },
       { message: 'Must be 18 or older', path: ['age'] },
