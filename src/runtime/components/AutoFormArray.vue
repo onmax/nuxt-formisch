@@ -52,7 +52,7 @@ function removeAt(at: number) {
             :key="child.key"
             :field="child"
             :path="[...path, index, child.name]"
-            :parent-disabled="isDisabled"
+            :parent-disabled="isDisabled || Boolean(item.disabled)"
             :style="colSpan(child.colSpan)"
           />
         </template>

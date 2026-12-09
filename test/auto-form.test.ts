@@ -34,8 +34,8 @@ describe('FAutoForm', async () => {
     expect(html).toContain('Add Filter')
   })
 
-  it('disables the inputs inside a disabled object field', () => {
-    const section = html.slice(html.indexOf('id="disabled-group"'))
+  it.each(['disabled-group', 'disabled-item'])('disables the inputs inside a disabled object field (%s)', (id) => {
+    const section = html.slice(html.indexOf(`id="${id}"`))
     expect(section.slice(0, section.indexOf('</section>'))).toMatch(/<input[^>]* disabled[ >]/)
   })
 

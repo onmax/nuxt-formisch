@@ -97,6 +97,12 @@ const inferredSchema = jsonToValibotSchema(inferred)
       />
     </section>
 
+    <section id="disabled-item">
+      <FAutoForm
+        :schema="v.object({ rows: v.array(v.pipe(v.object({ name: v.string() }), v.metadata({ disabled: true }))) })"
+        :initial-input="{ rows: [{ name: 'a' }] }"
+      />
+    </section>
 
   </div>
 </template>
