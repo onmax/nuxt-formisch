@@ -41,10 +41,18 @@ function kindOf(value: unknown): JsonKind {
 
 function inferArray(items: unknown[], depth: number, maxDepth: number): v.GenericSchema {
   const present = items.filter(item => kindOf(item) !== 'null')
+  const item = inferItem(present, depth, maxDepth)
+  return v.array(present.length < items.length ? v.nullable(item) : item)
+}
+
+/** Infers from the first item, or falls back to a wider schema when another item fails it. */
+function inferItem(present: unknown[], depth: number, maxDepth: number): v.GenericSchema {
   const kinds = new Set(present.map(kindOf))
-  if (kinds.size === 0) return v.array(v.string())
-  if (kinds.size > 1) return v.array(v.any())
-  return v.array(infer(present[0], depth + 1, maxDepth))
+  if (kinds.size === 0) return v.string()
+  if (kinds.size > 1) return v.any()
+  const item = infer(present[0], depth + 1, maxDepth)
+  if (present.every(value => v.is(item, value))) return item
+  return kinds.has('string') ? v.string() : v.any()
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {

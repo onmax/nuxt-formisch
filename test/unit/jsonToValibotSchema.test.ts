@@ -34,9 +34,19 @@ describe('jsonToValibotSchema', () => {
     expect(v.safeParse(schema, 42).success).toBe(false)
   })
 
+  it.each([
+    [[null, 'a']],
+    [[null]],
+    [['ada@example.com', 'Ada']],
+    [[{ a: 1 }, { b: 2 }]],
+    [[{ a: 1 }, { a: null }]],
+  ])('accepts every item of the sample %j', (sample) => {
+    expect(v.safeParse(jsonToValibotSchema({ list: sample }), { list: sample }).issues).toBeUndefined()
+  })
+
   it('infers arrays from their non-null items', () => {
     expect(node(jsonToValibotSchema([1, 2])).item?.type).toBe('number')
-    expect(node(jsonToValibotSchema([null, 'a'])).item?.type).toBe('string')
+    expect(node(jsonToValibotSchema([null, 'a'])).item?.type).toBe('nullable')
     expect(node(jsonToValibotSchema([])).item?.type).toBe('string')
     expect(node(jsonToValibotSchema([1, 'a'])).item?.type).toBe('any')
     expect(node(jsonToValibotSchema([{ a: 1 }])).item?.type).toBe('object')
