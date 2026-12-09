@@ -95,6 +95,8 @@ const EMPTY_RULES = new Map<string, { undefined?: boolean, null?: boolean }>([
 /** The outermost wrapper with a rule for `value` decides. `levels` runs outer to inner. */
 function accepts(levels: SchemaNode[], value: 'undefined' | 'null') {
   for (const level of levels) {
+    // Pipe actions on a wrapper also run on `undefined` and `null`, so the wrapper alone can't vouch for them.
+    if (level.pipe?.some(item => item.kind !== 'schema' && item.kind !== 'metadata')) return false
     const rule = EMPTY_RULES.get(level.type)?.[value]
     if (rule !== undefined) return rule
   }
