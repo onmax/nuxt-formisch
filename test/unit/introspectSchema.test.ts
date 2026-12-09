@@ -170,12 +170,20 @@ describe('toFormSchema', () => {
     expect(v.getDotPath(result.issues![0]!)).toBe('mappings')
   })
 
+  it('keeps wrappers around a piped object, such as v.fallback()', () => {
+    const fallback = { tags: {} }
+    const schema = v.fallback(v.pipe(v.object({ tags: v.record(v.string(), v.string()) }), v.check(() => false)), fallback)
+    expect(v.parse(toFormSchema(schema), { tags: { x: 'a' } })).toEqual(fallback)
+  })
+
+  const tags = v.object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })
   it.each([
-    ['an object', (entries: v.ObjectEntries) => v.object(entries)],
-    ['a piped object', (entries: v.ObjectEntries) => v.pipe(v.object(entries), v.check(() => true))],
-  ])('shows record issues on the field that edits the record in %s', async (_, object) => {
-    const form = useForm({ schema: toFormSchema(object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })), initialInput: { tags: { x: 'a' } } })
+    ['an object', tags, { tags: { x: 'a' } }, ['tags']],
+    ['a piped object', v.pipe(tags, v.check(() => true)), { tags: { x: 'a' } }, ['tags']],
+    ['an optional array item', v.object({ rows: v.optional(v.array(tags)) }), { rows: [{ tags: { x: 'a' } }] }, ['rows', 0, 'tags']],
+  ])('shows record issues on the field that edits the record in %s', async (_, schema, initialInput, path) => {
+    const form = useForm({ schema: toFormSchema(schema), initialInput })
     await validate(form)
-    expect(getErrors(form, { path: ['tags'] })).toEqual(['Too short'])
+    expect(getErrors(form, { path } as never)).toEqual(['Too short'])
   })
 })

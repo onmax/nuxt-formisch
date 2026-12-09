@@ -255,38 +255,28 @@ export function introspectSchema(schema: AnySchema, fieldConfig?: Record<string,
 
 /**
  * Returns a copy of `schema` that Formisch can build a form store for: every
- * schema Formisch rejects (e.g. `v.record`) is swapped for an `unknown` schema
- * that still validates with the original. The input schema is not modified.
+ * schema Formisch rejects (e.g. `v.record`) is swapped for an `unknown` schema.
+ * The copy still validates with the original schema, so pipes, fallbacks and
+ * messages keep working. The input schema is not modified.
  */
 export function toFormSchema<TSchema extends AnySchema>(schema: TSchema): TSchema {
-  const copy = wrapUnsupported(schema)
-  // SAFETY: the copy has every property of `schema`; only nested schemas Formisch rejects are swapped for
-  // schemas that accept and output the same values, so it still satisfies `TSchema`.
+  const copy = { ...swapUnsupported(schema) }
+  // Formisch validates the whole form with the root schema.
+  copy['~run'] = schema.async
+    ? async (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atStore(schema, await schema['~run'](dataset, config))
+    : (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atStore(schema, schema['~run'](dataset, config))
+  // SAFETY: the copy has every property of `schema` and validates with it; only nested schemas Formisch
+  // rejects are swapped for `unknown` ones that Formisch uses to build its stores.
   return copy as TSchema
 }
 
-function wrapUnsupported(schema: SchemaNode): SchemaNode {
-  if (UNSUPPORTED.has(schema.type)) {
-    // Formisch sees a plain value field; validation still runs the original schema.
-    if (schema.async) {
-      return { ...v.unknown(), 'async': true, '~run': async (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atField(await schema['~run'](dataset, config)) }
-    }
-    return { ...v.unknown(), '~run': (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atField(schema['~run'](dataset, config)) }
-  }
-  // A piped schema validates with its first pipe item, which keeps the original entries.
-  const [base, ...actions] = schema.pipe ?? []
-  if (base?.kind === 'schema') {
-    // SAFETY: an item of kind `schema` is a Valibot schema.
-    const next = wrapUnsupported(base as SchemaNode)
-    if (next === base) return schema
-    // SAFETY: `actions` are the schema's own pipe items, which already passed `v.pipe()` (or `v.pipeAsync()`) typing.
-    const pipe = (schema.async ? v.pipeAsync : v.pipe) as unknown as (...items: unknown[]) => SchemaNode
-    return pipe(next, ...actions)
-  }
+/** Swaps every schema Formisch rejects for an `unknown` schema, which Formisch edits as a single value. */
+function swapUnsupported(schema: SchemaNode): SchemaNode {
+  if (UNSUPPORTED.has(schema.type)) return v.unknown()
   if (schema.entries) {
     let changed = false
     const entries = Object.fromEntries(Object.entries(schema.entries).map(([key, entry]) => {
-      const next = wrapUnsupported(entry)
+      const next = swapUnsupported(entry)
       changed ||= next !== entry
       return [key, next]
     }))
@@ -295,14 +285,22 @@ function wrapUnsupported(schema: SchemaNode): SchemaNode {
   for (const prop of ['item', 'wrapped'] as const) {
     const child = schema[prop]
     if (!child) continue
-    const next = wrapUnsupported(child)
+    const next = swapUnsupported(child)
     return next === child ? schema : { ...schema, [prop]: next }
   }
   return schema
 }
 
-/** Formisch has no store below this field, so its issues must point at the field itself to be shown. */
-function atField(dataset: v.OutputDataset<unknown, v.BaseIssue<unknown>>) {
-  for (const issue of dataset.issues ?? []) Object.assign(issue, { path: undefined })
+/** Formisch has no store below a swapped schema, so its issues must point at that field to be shown. */
+function atStore(schema: SchemaNode, dataset: v.OutputDataset<unknown, v.BaseIssue<unknown>>) {
+  for (const issue of dataset.issues ?? []) {
+    let node: SchemaNode | undefined = schema
+    const end = issue.path?.findIndex(({ key }) => {
+      node = node?.entries?.[String(key)] ?? node?.item
+      while (node && WRAPPERS.has(node.type)) node = node.wrapped
+      return Boolean(node && UNSUPPORTED.has(node.type))
+    }) ?? -1
+    if (end !== -1) Object.assign(issue, { path: issue.path!.slice(0, end + 1) })
+  }
   return dataset
 }
