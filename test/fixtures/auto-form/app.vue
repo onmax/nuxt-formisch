@@ -33,6 +33,9 @@ const submitSchema = v.object({
   agree: v.boolean(),
   contact: v.optional(v.pipe(v.string(), v.email())),
 })
+const rangeSchema = v.object({
+  range: v.pipe(v.object({ from: v.number(), to: v.number() }), v.check(range => range.from < range.to, 'From must be before To')),
+})
 const submitted = ref<v.InferOutput<typeof submitSchema>>()
 
 const inferred = { count: 42, label: 'test', tags: ['a', 'b'] }
@@ -76,6 +79,13 @@ const inferredSchema = jsonToValibotSchema(inferred)
         @submit="output => submitted = output"
       />
       <pre id="submitted">{{ submitted }}</pre>
+    </section>
+
+    <section id="object-error">
+      <FAutoForm
+        :schema="rangeSchema"
+        :initial-input="{ range: { from: 2, to: 1 } }"
+      />
     </section>
   </div>
 </template>

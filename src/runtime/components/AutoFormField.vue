@@ -7,7 +7,7 @@ import USelect from '@nuxt/ui/components/Select.vue'
 import USwitch from '@nuxt/ui/components/Switch.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import type { ResolvedField } from '../utils/introspectSchema'
-import { colSpan, formPath, useAutoForm } from '../utils/autoForm'
+import { colSpan, formPath, getPathErrors, useAutoForm } from '../utils/autoForm'
 import type { FieldPath } from '../utils/autoForm'
 import AutoFormArray from './AutoFormArray.vue'
 
@@ -77,6 +77,8 @@ function setJson(text: string) {
 }
 
 const error = computed(() => jsonError.value ?? store?.errors?.[0])
+/** Errors of the object itself, e.g. from `v.check()` on the object schema. */
+const objectErrors = computed(() => field.type === 'object' ? getPathErrors(form, path) : null)
 
 function FieldSlot() {
   return renderFieldSlot(field, path)
@@ -102,6 +104,12 @@ function FieldSlot() {
         :style="colSpan(child.colSpan)"
       />
     </div>
+    <p
+      v-if="objectErrors"
+      :class="ui.error"
+    >
+      {{ objectErrors[0] }}
+    </p>
   </fieldset>
 
   <AutoFormArray

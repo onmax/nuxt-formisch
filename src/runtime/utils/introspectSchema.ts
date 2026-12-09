@@ -249,9 +249,10 @@ export function toFormSchema<TSchema extends AnySchema>(schema: TSchema): TSchem
 function wrapUnsupported(schema: SchemaNode): SchemaNode {
   if (UNSUPPORTED.has(schema.type)) {
     // Formisch sees a plain value field; validation still runs the original schema.
-    return schema.async
-      ? { ...v.unknown(), 'async': true, '~run': schema['~run'].bind(schema) }
-      : { ...v.unknown(), '~run': schema['~run'].bind(schema) }
+    if (schema.async) {
+      return { ...v.unknown(), 'async': true, '~run': async (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atField(await schema['~run'](dataset, config)) }
+    }
+    return { ...v.unknown(), '~run': (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atField(schema['~run'](dataset, config)) }
   }
   if (schema.entries) {
     let changed = false
@@ -269,4 +270,10 @@ function wrapUnsupported(schema: SchemaNode): SchemaNode {
     return next === child ? schema : { ...schema, [prop]: next }
   }
   return schema
+}
+
+/** Formisch has no store below this field, so its issues must point at the field itself to be shown. */
+function atField(dataset: v.OutputDataset<unknown, v.BaseIssue<unknown>>) {
+  for (const issue of dataset.issues ?? []) Object.assign(issue, { path: undefined })
+  return dataset
 }

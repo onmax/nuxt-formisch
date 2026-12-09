@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
-import { getInput, useForm } from '@formisch/vue'
+import { getErrors, getInput, useForm, validate } from '@formisch/vue'
 import { computed, reactive } from 'vue'
 import type { FieldConfig } from '../../src/runtime/utils/introspectSchema'
 import { introspectSchema, toFormSchema } from '../../src/runtime/utils/introspectSchema'
@@ -158,6 +158,12 @@ describe('toFormSchema', () => {
     expect(v.safeParse(formSchema, { name: 'a', mappings: { x: 1 }, rows: [{ meta: { k: 'v' } }] }).success).toBe(true)
     const result = v.safeParse(formSchema, { name: 'a', mappings: { x: 'no' }, rows: [] })
     expect(result.success).toBe(false)
-    expect(v.getDotPath(result.issues![0]!)).toBe('mappings.x')
+    expect(v.getDotPath(result.issues![0]!)).toBe('mappings')
+  })
+
+  it('shows record issues on the field that edits the record', async () => {
+    const form = useForm({ schema: toFormSchema(v.object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })), initialInput: { tags: { x: 'a' } } })
+    await validate(form)
+    expect(getErrors(form, { path: ['tags'] })).toEqual(['Too short'])
   })
 })

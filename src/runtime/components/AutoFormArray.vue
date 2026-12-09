@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { insert, remove, useFieldArray } from '@formisch/vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import type { ResolvedField } from '../utils/introspectSchema'
-import { colSpan, formPath, useAutoForm } from '../utils/autoForm'
+import { colSpan, formPath, getPathErrors, useAutoForm } from '../utils/autoForm'
 import type { FieldPath } from '../utils/autoForm'
 import AutoFormField from './AutoFormField.vue'
 
@@ -21,6 +21,11 @@ const addLabel = computed(() => `Add ${field.label.replace(/s$/, '')}`)
 
 function add() {
   insert(form, { path: formPath(path) })
+}
+
+/** Errors of an object item itself, whose fields are rendered inline without a fieldset. */
+function itemErrors(index: number) {
+  return item.value?.type === 'object' ? getPathErrors(form, [...path, index]) : null
 }
 
 function removeAt(at: number) {
@@ -54,6 +59,12 @@ function removeAt(at: number) {
           :field="item"
           :path="[...path, index]"
         />
+        <p
+          v-if="itemErrors(index)"
+          :class="ui.error"
+        >
+          {{ itemErrors(index)?.[0] }}
+        </p>
       </div>
       <UButton
         icon="i-lucide-trash-2"

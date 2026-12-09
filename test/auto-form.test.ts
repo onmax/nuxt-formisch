@@ -75,4 +75,12 @@ describe('FAutoForm', async () => {
     expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 }, agree: false })
     await page.close()
   }, 30_000)
+
+  it('shows errors of an object schema on its fieldset', async () => {
+    const page = await createPage('/')
+    const form = page.locator('#object-error')
+    await form.getByRole('button', { name: 'Submit' }).click()
+    await form.locator('fieldset').getByText('From must be before To').waitFor()
+    await page.close()
+  }, 30_000)
 })
