@@ -92,11 +92,24 @@ const EMPTY_RULES = new Map<string, { undefined?: boolean, null?: boolean }>([
   ['non_nullish', { undefined: false, null: false }],
 ])
 
+/** Whether `schema` accepts `value`. A pipe action that throws on an empty value it never expected counts as a rejection. */
+function runsClean(schema: v.GenericSchema, value: null | undefined) {
+  try {
+    return v.is(schema, value)
+  }
+  catch {
+    return false
+  }
+}
+
 /** The outermost wrapper with a rule for `value` decides. `levels` runs outer to inner. */
 function accepts(levels: SchemaNode[], value: 'undefined' | 'null') {
   for (const level of levels) {
-    // Pipe actions on a wrapper also run on `undefined` and `null`, so the wrapper alone can't vouch for them.
-    if (level.pipe?.some(item => item.kind !== 'schema' && item.kind !== 'metadata')) return false
+    // Pipe actions on a wrapper also run on `undefined` and `null`, so only running them can tell.
+    if (level.pipe?.some(item => item.kind !== 'schema' && item.kind !== 'metadata')) {
+      // SAFETY: a schema without `async` is a sync Valibot schema.
+      return !level.async && runsClean(level as v.GenericSchema, value === 'null' ? null : undefined)
+    }
     const rule = EMPTY_RULES.get(level.type)?.[value]
     if (rule !== undefined) return rule
   }

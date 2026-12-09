@@ -39,8 +39,10 @@ describe('introspectSchema', () => {
       h: v.nonNullable(v.nullish(v.string())),
       i: v.pipe(v.optional(v.string()), v.check(x => x === '' || x === 'yes')),
       j: v.pipe(v.optional(v.string()), v.title('J')),
+      k: v.pipe(v.optional(v.pipe(v.string(), v.email())), v.check(x => x === undefined || !x.endsWith('@example.org'))),
+      l: v.pipe(v.optional(v.string()), v.transform(x => (x as string).trim())),
     }))
-    expect(fields.map(field => field.clearsTo)).toEqual(['null', 'undefined', 'undefined', undefined, undefined, undefined, undefined, 'undefined', undefined, 'undefined'])
+    expect(fields.map(field => field.clearsTo)).toEqual(['null', 'undefined', 'undefined', undefined, undefined, undefined, undefined, 'undefined', undefined, 'undefined', 'undefined', undefined])
   })
 
   it('turns picklists, enums and literal unions into options', () => {
