@@ -70,7 +70,7 @@ interface FormischAppConfig {
   autoForm?: AutoFormThemeConfig
 }
 
-declare module 'nuxt/schema' {
+declare module '@nuxt/schema' {
   interface AppConfigInput { formisch?: FormischAppConfig }
   interface CustomAppConfig { formisch?: FormischAppConfig }
 }
