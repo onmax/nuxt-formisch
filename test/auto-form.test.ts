@@ -33,6 +33,11 @@ describe('FAutoForm', async () => {
     expect(html).toContain('Add Filter')
   })
 
+  it('disables the inputs inside a disabled object field', () => {
+    const section = html.slice(html.indexOf('id="disabled-group"'))
+    expect(section.slice(0, section.indexOf('</section>'))).toMatch(/<input[^>]* disabled[ >]/)
+  })
+
   it('renders field slots with the item path', () => {
     expect(html).toContain('<span class="custom-member-slot">members.0.name</span>')
   })

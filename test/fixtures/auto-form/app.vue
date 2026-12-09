@@ -87,5 +87,12 @@ const inferredSchema = jsonToValibotSchema(inferred)
         :initial-input="{ range: { from: 2, to: 1 } }"
       />
     </section>
+
+    <section id="disabled-group">
+      <FAutoForm
+        :schema="v.object({ address: v.object({ city: v.string() }) })"
+        :field-config="{ address: { disabled: true } }"
+      />
+    </section>
   </div>
 </template>

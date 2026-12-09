@@ -7,16 +7,17 @@ import { colSpan, formPath, getPathErrors, useAutoForm } from '../utils/autoForm
 import type { FieldPath } from '../utils/autoForm'
 import AutoFormField from './AutoFormField.vue'
 
-const { field, path } = defineProps<{
+const { field, path, parentDisabled = false } = defineProps<{
   field: ResolvedField
   path: FieldPath
+  parentDisabled?: boolean
 }>()
 
 const { form, disabled, ui } = useAutoForm()
 
 const array = useFieldArray(form, () => ({ path: formPath(path) }))
 const item = computed(() => field.item)
-const isDisabled = computed(() => disabled.value || Boolean(field.disabled))
+const isDisabled = computed(() => disabled.value || parentDisabled || Boolean(field.disabled))
 const addLabel = computed(() => `Add ${field.label.replace(/s$/, '')}`)
 
 function add() {
@@ -51,6 +52,7 @@ function removeAt(at: number) {
             :key="child.key"
             :field="child"
             :path="[...path, index, child.name]"
+            :parent-disabled="isDisabled"
             :style="colSpan(child.colSpan)"
           />
         </template>
@@ -58,6 +60,7 @@ function removeAt(at: number) {
           v-else-if="item"
           :field="item"
           :path="[...path, index]"
+          :parent-disabled="isDisabled"
         />
         <p
           v-if="itemErrors(index)"
