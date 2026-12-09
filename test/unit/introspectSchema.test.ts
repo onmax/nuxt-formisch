@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
-import { getInput, useForm } from '@formisch/vue'
+import { getErrors, getInput, useForm, validate } from '@formisch/vue'
 import { computed, reactive } from 'vue'
 import type { FieldConfig } from '../../src/runtime/utils/introspectSchema'
 import { introspectSchema, toFormSchema } from '../../src/runtime/utils/introspectSchema'
@@ -27,6 +27,24 @@ describe('introspectSchema', () => {
     expect(introspectSchema(v.object({ x: schema }))[0]!.required).toBe(false)
   })
 
+  it('clears to the empty value the wrappers accept', () => {
+    const fields = introspectSchema(v.object({
+      a: v.nullable(v.number()),
+      b: v.nullish(v.number()),
+      c: v.optional(v.nullable(v.number())),
+      d: v.number(),
+      e: v.exactOptional(v.string()),
+      f: v.nonOptional(v.optional(v.string())),
+      g: v.nonNullable(v.nullable(v.string())),
+      h: v.nonNullable(v.nullish(v.string())),
+      i: v.pipe(v.optional(v.string()), v.check(x => x === '' || x === 'yes')),
+      j: v.pipe(v.optional(v.string()), v.title('J')),
+      k: v.pipe(v.optional(v.pipe(v.string(), v.email())), v.check(x => x === undefined || !x.endsWith('@example.org'))),
+      l: v.pipe(v.optional(v.string()), v.transform(x => (x as string).trim())),
+    }))
+    expect(fields.map(field => field.clearsTo)).toEqual(['null', 'undefined', 'undefined', undefined, undefined, undefined, undefined, 'undefined', undefined, 'undefined', 'undefined', undefined])
+  })
+
   it('turns picklists, enums and literal unions into options', () => {
     const [role, status, size] = introspectSchema(v.object({
       role: v.picklist(['admin', 'user']),
@@ -51,6 +69,12 @@ describe('introspectSchema', () => {
     expect(email!.constraints.format).toBe('email')
     expect(site!.constraints.format).toBe('url')
     expect(born!.constraints.format).toBe('date')
+  })
+
+  it('reads constraints from a piped schema reused in another pipe', () => {
+    const Email = v.pipe(v.string(), v.email(), v.maxLength(80))
+    const [email] = introspectSchema(v.object({ email: v.pipe(Email, v.title('Mail')) }))
+    expect(email!.constraints).toEqual({ format: 'email', maxLength: 80 })
   })
 
   it('reads title, description and metadata, outer schema first', () => {
@@ -147,6 +171,23 @@ describe('toFormSchema', () => {
     expect(v.safeParse(formSchema, { name: 'a', mappings: { x: 1 }, rows: [{ meta: { k: 'v' } }] }).success).toBe(true)
     const result = v.safeParse(formSchema, { name: 'a', mappings: { x: 'no' }, rows: [] })
     expect(result.success).toBe(false)
-    expect(v.getDotPath(result.issues![0]!)).toBe('mappings.x')
+    expect(v.getDotPath(result.issues![0]!)).toBe('mappings')
+  })
+
+  it('keeps wrappers around a piped object, such as v.fallback()', () => {
+    const fallback = { tags: {} }
+    const schema = v.fallback(v.pipe(v.object({ tags: v.record(v.string(), v.string()) }), v.check(() => false)), fallback)
+    expect(v.parse(toFormSchema(schema), { tags: { x: 'a' } })).toEqual(fallback)
+  })
+
+  const tags = v.object({ tags: v.record(v.string(), v.pipe(v.string(), v.minLength(2, 'Too short'))) })
+  it.each([
+    ['an object', tags, { tags: { x: 'a' } }, ['tags']],
+    ['a piped object', v.pipe(tags, v.check(() => true)), { tags: { x: 'a' } }, ['tags']],
+    ['an optional array item', v.object({ rows: v.optional(v.array(tags)) }), { rows: [{ tags: { x: 'a' } }] }, ['rows', 0, 'tags']],
+  ])('shows record issues on the field that edits the record in %s', async (_, schema, initialInput, path) => {
+    const form = useForm({ schema: toFormSchema(schema), initialInput })
+    await validate(form)
+    expect(getErrors(form, { path } as never)).toEqual(['Too short'])
   })
 })

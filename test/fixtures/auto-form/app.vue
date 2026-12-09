@@ -9,6 +9,7 @@ const flatSchema = v.object({
   active: v.boolean(),
   bio: v.pipe(v.optional(v.string()), v.title('Biography')),
   secret: v.pipe(v.string(), v.metadata({ hidden: true })),
+  pin: v.pipe(v.optional(v.string()), v.metadata({ type: 'password' })),
 })
 
 const nestedSchema = v.object({
@@ -30,8 +31,15 @@ const submitSchema = v.object({
   name: v.pipe(v.string(), v.minLength(2, 'Too short')),
   tags: v.array(v.string()),
   settings: v.record(v.string(), v.number()),
+  agree: v.boolean(),
+  contact: v.optional(v.pipe(v.string(), v.email())),
+  note: v.optional(v.unknown()),
+})
+const rangeSchema = v.object({
+  range: v.pipe(v.object({ from: v.number(), to: v.number() }), v.check(range => range.from < range.to, 'From must be before To')),
 })
 const submitted = ref<v.InferOutput<typeof submitSchema>>()
+const resetSubmitted = ref<unknown>()
 
 const inferred = { count: 42, label: 'test', tags: ['a', 'b'] }
 const inferredSchema = jsonToValibotSchema(inferred)
@@ -74,6 +82,48 @@ const inferredSchema = jsonToValibotSchema(inferred)
         @submit="output => submitted = output"
       />
       <pre id="submitted">{{ submitted }}</pre>
+    </section>
+
+    <section id="object-error">
+      <FAutoForm
+        :schema="rangeSchema"
+        :initial-input="{ range: { from: 2, to: 1 } }"
+      />
+    </section>
+
+    <section id="disabled-group">
+      <FAutoForm
+        :schema="v.object({ address: v.object({ city: v.string() }) })"
+        :field-config="{ address: { disabled: true } }"
+      />
+    </section>
+
+    <section id="disabled-item">
+      <FAutoForm
+        :schema="v.object({ rows: v.array(v.pipe(v.object({ name: v.string() }), v.metadata({ disabled: true }))) })"
+        :initial-input="{ rows: [{ name: 'a' }] }"
+      />
+    </section>
+
+    <section id="reset">
+      <FAutoForm
+        :schema="v.object({ settings: v.record(v.string(), v.number()) })"
+        :initial-input="{ settings: { retries: 1 } }"
+        @submit="output => resetSubmitted = output"
+      >
+        <template #actions="{ reset }">
+          <button
+            type="button"
+            @click="reset"
+          >
+            Reset
+          </button>
+          <button type="submit">
+            Save
+          </button>
+        </template>
+      </FAutoForm>
+      <pre id="reset-submitted">{{ resetSubmitted }}</pre>
     </section>
   </div>
 </template>

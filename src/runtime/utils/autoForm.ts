@@ -1,4 +1,5 @@
 import { inject } from 'vue'
+import { getErrors } from '@formisch/vue'
 import type { ComputedRef, InjectionKey, VNodeChild } from 'vue'
 import type { FormStore } from '@formisch/vue'
 import type { AutoFormSlot } from '../theme'
@@ -15,6 +16,8 @@ export interface AutoFormContext {
   /** Whether `<FAutoForm>` got a `field:<key>` slot for this key. */
   hasFieldSlot: (key: string) => boolean
   renderFieldSlot: (field: ResolvedField, path: FieldPath) => VNodeChild
+  /** JSON fields whose text doesn't parse. Submit is skipped while any are left. */
+  invalidJson: Set<symbol>
 }
 
 export const autoFormKey: InjectionKey<AutoFormContext> = Symbol('nuxt-formisch:auto-form')
@@ -37,4 +40,10 @@ export function colSpan(span: number | undefined) {
 export function formPath(path: FieldPath): never {
   // SAFETY: every path is built from `introspectSchema()` of the form's own schema, so it exists in the form store.
   return path as never
+}
+
+/** Errors stored at `path` itself, e.g. from `v.check()` on an object schema. */
+export function getPathErrors(form: FormStore, path: FieldPath) {
+  // SAFETY: as in `formPath()`, the path comes from introspecting the form's own schema.
+  return getErrors(form, { path } as never)
 }

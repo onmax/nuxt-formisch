@@ -14,6 +14,7 @@ describe('FAutoForm', async () => {
     for (const label of ['Username', 'Email Address', 'Age', 'Role', 'Active', 'Biography']) expect(html).toContain(label)
     expect(html).toContain('type="email"')
     expect(html).toContain('type="number"')
+    expect(html).toContain('type="password"')
     expect(html).toContain('years')
     expect(html).toContain('value="ada@example.com"')
     expect(html).toContain('Shown publicly')
@@ -31,6 +32,11 @@ describe('FAutoForm', async () => {
     expect(html).toContain('&quot;a&quot;: &quot;A&quot;')
     expect(html).toContain('Add Member')
     expect(html).toContain('Add Filter')
+  })
+
+  it.each(['disabled-group', 'disabled-item'])('disables the inputs inside a disabled object field (%s)', (id) => {
+    const section = html.slice(html.indexOf(`id="${id}"`))
+    expect(section.slice(0, section.indexOf('</section>'))).toMatch(/<input[^>]* disabled[ >]/)
   })
 
   it('renders field slots with the item path', () => {
@@ -64,13 +70,41 @@ describe('FAutoForm', async () => {
     await form.getByText('Too short').waitFor()
 
     await name.fill('Grace')
+    await form.getByLabel('Settings').fill('{')
+    await form.getByRole('button', { name: 'Submit' }).click()
+    await form.getByText('Invalid JSON').waitFor()
+    await page.waitForTimeout(500)
+    expect(await page.locator('#submitted').textContent()).toBe('')
+
     await form.getByRole('button', { name: 'Add Tag' }).click()
     await form.locator('input').nth(1).fill('math')
-    await form.locator('textarea').fill('{ "retries": 3 }')
+    await form.getByLabel('Settings').fill('{ "retries": 3 }')
+    await form.getByLabel('Note').fill('""')
+    await form.getByLabel('Contact').fill('x')
+    await form.getByLabel('Contact').fill('')
     await form.getByRole('button', { name: 'Submit' }).click()
 
     await page.waitForFunction(() => document.querySelector('#submitted')?.textContent?.includes('Grace'))
-    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 } })
+    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 }, agree: false, note: '' })
+    await page.close()
+  }, 30_000)
+
+  it('drops unparsed JSON on reset so the form submits again', async () => {
+    const page = await createPage('/')
+    const form = page.locator('#reset')
+    await form.locator('textarea').fill('{')
+    await form.getByRole('button', { name: 'Reset' }).click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await page.waitForFunction(() => document.querySelector('#reset-submitted')?.textContent?.includes('retries'))
+    expect(await form.getByText('Invalid JSON').count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
+  it('shows errors of an object schema on its fieldset', async () => {
+    const page = await createPage('/')
+    const form = page.locator('#object-error')
+    await form.getByRole('button', { name: 'Submit' }).click()
+    await form.locator('fieldset').getByText('From must be before To').waitFor()
     await page.close()
   }, 30_000)
 })

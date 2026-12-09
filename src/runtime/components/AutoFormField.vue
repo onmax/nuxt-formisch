@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useField } from '@formisch/vue'
 import UFormField from '@nuxt/ui/components/FormField.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
@@ -7,21 +7,23 @@ import USelect from '@nuxt/ui/components/Select.vue'
 import USwitch from '@nuxt/ui/components/Switch.vue'
 import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import type { ResolvedField } from '../utils/introspectSchema'
-import { colSpan, formPath, useAutoForm } from '../utils/autoForm'
+import { colSpan, formPath, getPathErrors, useAutoForm } from '../utils/autoForm'
 import type { FieldPath } from '../utils/autoForm'
 import AutoFormArray from './AutoFormArray.vue'
 
-const { field, path } = defineProps<{
+const { field, path, parentDisabled = false } = defineProps<{
   field: ResolvedField
   path: FieldPath
+  /** Set when an enclosing object or array field is disabled. */
+  parentDisabled?: boolean
 }>()
 
-const { form, disabled, ui, hasFieldSlot, renderFieldSlot } = useAutoForm()
+const { form, disabled, ui, hasFieldSlot, renderFieldSlot, invalidJson } = useAutoForm()
 
 const isLeaf = field.type !== 'object' && field.type !== 'array'
 // The getter keeps array items pointing at the right index after a removal.
 const store = isLeaf ? useField(form, () => ({ path: formPath(path) })) : undefined
-const isDisabled = computed(() => disabled.value || Boolean(field.disabled))
+const isDisabled = computed(() => disabled.value || parentDisabled || Boolean(field.disabled))
 
 /**
  * The field's input. Formisch types it as `unknown` here because the schema is
@@ -33,13 +35,16 @@ const option = computed(() => field.options?.find(option => option.value === inp
 
 function update(value: unknown) {
   if (!store) return
-  const next = field.type === 'number' && (value === '' || value === null) ? undefined : value
+  // A cleared input stores the empty value the schema accepts: `''` fails `v.optional(v.pipe(v.string(), v.email()))`.
+  // Parsed JSON is stored as typed, so a JSON `""` stays a string.
+  const cleared = field.type !== 'json' && (value === '' || (field.type === 'number' && value === null))
+  const next = cleared && (field.clearsTo || field.type === 'number') ? (field.clearsTo === 'null' ? null : undefined) : value
   // SAFETY: Formisch can't type a runtime path. `field.type` picked an input that emits the schema's type.
   store.input = next as never
 }
 
 const inputType = computed(() => {
-  if (field.type === 'number') return 'number'
+  if (field.type === 'number' || field.type === 'password') return field.type
   return field.constraints.format ?? 'text'
 })
 
@@ -47,7 +52,11 @@ const inputType = computed(() => {
 const jsonText = ref('')
 const jsonError = ref<string>()
 if (field.type === 'json') {
-  watch(input, (value) => {
+  const jsonId = Symbol('json')
+  watch(jsonError, message => message ? invalidJson.add(jsonId) : invalidJson.delete(jsonId))
+  onBeforeUnmount(() => invalidJson.delete(jsonId))
+  // `reset()` clears `isTouched`; unparsed text never reached the store, so the input alone may not change.
+  watch([input, () => store?.isTouched], ([value]) => {
     if (jsonError.value === undefined && jsonText.value && sameJson(jsonText.value, value)) return
     jsonText.value = JSON.stringify(value ?? null, null, 2)
     jsonError.value = undefined
@@ -75,6 +84,8 @@ function setJson(text: string) {
 }
 
 const error = computed(() => jsonError.value ?? store?.errors?.[0])
+/** Errors of the object itself, e.g. from `v.check()` on the object schema. */
+const objectErrors = computed(() => field.type === 'object' ? getPathErrors(form, path) : null)
 
 function FieldSlot() {
   return renderFieldSlot(field, path)
@@ -97,15 +108,23 @@ function FieldSlot() {
         :key="child.key"
         :field="child"
         :path="[...path, child.name]"
+        :parent-disabled="isDisabled"
         :style="colSpan(child.colSpan)"
       />
     </div>
+    <p
+      v-if="objectErrors"
+      :class="ui.error"
+    >
+      {{ objectErrors[0] }}
+    </p>
   </fieldset>
 
   <AutoFormArray
     v-else-if="field.type === 'array'"
     :field
     :path
+    :parent-disabled="isDisabled"
   />
 
   <UFormField

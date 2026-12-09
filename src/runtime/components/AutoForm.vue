@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TSchema extends FormSchema">
-import { computed, provide } from 'vue'
+import { computed, provide, reactive } from 'vue'
 import type { HTMLAttributes, VNodeChild } from 'vue'
 import type * as v from 'valibot'
 import { Form, reset, useForm } from '@formisch/vue'
@@ -56,6 +56,8 @@ const slots = defineSlots<{
 const form = useForm({
   schema: toFormSchema(schema),
   initialInput,
+  // The switch shows `undefined` as off, so a required boolean must start as `false` to submit untouched.
+  emptyInput: { boolean: false },
   validate,
   revalidate,
 })
@@ -71,7 +73,7 @@ const sections = computed(() => {
   return [...map].map(([title, fields]) => ({ title, fields }))
 })
 
-// SAFETY: `appConfig.formisch` is typed by the module's `nuxt/schema` augmentation; this cast only matters
+// SAFETY: `appConfig.formisch` is typed by the module's `@nuxt/schema` augmentation; this cast only matters
 // where Nuxt generates no app config schema, which turns the augmented key into `unknown`.
 const appConfig = useAppConfig() as { formisch?: { autoForm?: AutoFormThemeConfig } }
 const theme = tv(autoFormTheme)
@@ -84,12 +86,15 @@ const ui = computed(() => {
   ])) as Record<AutoFormSlot, string>
 })
 
+const invalidJson = reactive(new Set<symbol>())
+
 provide(autoFormKey, {
   form,
   disabled: computed(() => disabled),
   ui,
   hasFieldSlot: key => Boolean(slots[`field:${key}`]),
   renderFieldSlot: (field, path) => slots[`field:${field.key}`]?.({ field, path, form }),
+  invalidJson,
 })
 
 function resetForm() {
@@ -97,6 +102,8 @@ function resetForm() {
 }
 
 async function submit(output: v.InferOutput<TSchema>, event: SubmitEvent) {
+  // The store still holds the last valid JSON, which the user can't see.
+  if (invalidJson.size) return
   await onSubmit?.(output, event)
 }
 

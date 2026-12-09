@@ -41,10 +41,29 @@ function kindOf(value: unknown): JsonKind {
 
 function inferArray(items: unknown[], depth: number, maxDepth: number): v.GenericSchema {
   const present = items.filter(item => kindOf(item) !== 'null')
+  const item = inferItem(present, depth, maxDepth)
+  return v.array(present.length < items.length ? v.nullable(item) : item)
+}
+
+/** Infers from the first item, or falls back to a wider schema when another item fails it or loses keys to it. */
+function inferItem(present: unknown[], depth: number, maxDepth: number): v.GenericSchema {
   const kinds = new Set(present.map(kindOf))
-  if (kinds.size === 0) return v.array(v.string())
-  if (kinds.size > 1) return v.array(v.any())
-  return v.array(infer(present[0], depth + 1, maxDepth))
+  if (kinds.size === 0) return v.string()
+  if (kinds.size > 1) return v.any()
+  const item = infer(present[0], depth + 1, maxDepth)
+  if (present.every(value => keeps(item, value))) return item
+  return kinds.has('string') ? v.string() : v.any()
+}
+
+/** Whether `schema` accepts `value` and outputs it unchanged. `v.object()` passes extra keys but strips them. */
+function keeps(schema: v.GenericSchema, value: unknown) {
+  const result = v.safeParse(schema, value)
+  return result.success && JSON.stringify(result.output, sortKeys) === JSON.stringify(value, sortKeys)
+}
+
+/** A `JSON.stringify` replacer that ignores key order. Arrays stay arrays, so `v.object()` turning one into `{}` is caught. */
+function sortKeys(_key: string, value: unknown) {
+  return !Array.isArray(value) && v.is(Json.object, value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {

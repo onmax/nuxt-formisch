@@ -34,12 +34,25 @@ describe('jsonToValibotSchema', () => {
     expect(v.safeParse(schema, 42).success).toBe(false)
   })
 
+  it.each([
+    [[null, 'a']],
+    [[null]],
+    [['ada@example.com', 'Ada']],
+    [[{ a: 1 }, { b: 2 }]],
+    [[{ a: 1 }, { a: 2, b: 'x' }]],
+    [[{ values: {} }, { values: [] }]],
+    [[{ a: 1 }, { a: null }]],
+  ])('accepts every item of the sample %j', (sample) => {
+    expect(v.parse(jsonToValibotSchema({ list: sample }), { list: sample })).toEqual({ list: sample })
+  })
+
   it('infers arrays from their non-null items', () => {
     expect(node(jsonToValibotSchema([1, 2])).item?.type).toBe('number')
-    expect(node(jsonToValibotSchema([null, 'a'])).item?.type).toBe('string')
+    expect(node(jsonToValibotSchema([null, 'a'])).item?.type).toBe('nullable')
     expect(node(jsonToValibotSchema([])).item?.type).toBe('string')
     expect(node(jsonToValibotSchema([1, 'a'])).item?.type).toBe('any')
     expect(node(jsonToValibotSchema([{ a: 1 }])).item?.type).toBe('object')
+    expect(node(jsonToValibotSchema([{ a: 1, b: 2 }, { b: 3, a: 4 }])).item?.type).toBe('object')
   })
 
   it('titles object keys in a human way', () => {

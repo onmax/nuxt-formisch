@@ -5,7 +5,7 @@ import { humanize } from './humanize'
 type AnySchema = v.GenericSchema | v.GenericSchemaAsync
 
 /** How `<FAutoForm>` renders a field. */
-export type FieldType = 'string' | 'textarea' | 'number' | 'boolean' | 'enum' | 'object' | 'array' | 'json'
+export type FieldType = 'string' | 'textarea' | 'password' | 'number' | 'boolean' | 'enum' | 'object' | 'array' | 'json'
 
 /**
  * Per-field UI options. Set them in the schema with `v.metadata({ ... })`
@@ -27,8 +27,8 @@ export interface FieldConfig {
   /** Number of grid columns the field spans. */
   colSpan?: number
   disabled?: boolean
-  /** Render a string as a `<UTextarea>`, or any value as editable JSON. */
-  type?: 'textarea' | 'json'
+  /** Render a string as a `<UTextarea>` or a password input, or any value as editable JSON. */
+  type?: 'textarea' | 'password' | 'json'
   /** Replaces the input. It receives `modelValue`, `onUpdate:modelValue` and `disabled`. */
   component?: Component
   componentProps?: Record<string, unknown>
@@ -57,6 +57,8 @@ export interface ResolvedField extends Omit<FieldConfig, 'type' | 'label'> {
   type: FieldType
   label: string
   required: boolean
+  /** What a cleared input stores: the empty value the field's wrappers accept, else the input's own `''`. */
+  clearsTo?: 'undefined' | 'null'
   constraints: FieldConstraints
   /** Choices of an `enum` field. */
   options?: FieldOption[]
@@ -67,8 +69,9 @@ export interface ResolvedField extends Omit<FieldConfig, 'type' | 'label'> {
 }
 
 /** The parts of a Valibot schema introspection reads. Every Valibot schema matches it. */
+type PipeItem = { kind: string, type: string, requirement?: unknown, pipe?: readonly PipeItem[] }
 type SchemaNode = AnySchema & {
-  pipe?: readonly { kind: string, type: string, requirement?: unknown }[]
+  pipe?: readonly PipeItem[]
   entries?: Record<string, SchemaNode>
   item?: SchemaNode
   wrapped?: SchemaNode
@@ -78,6 +81,40 @@ type SchemaNode = AnySchema & {
 
 const WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable', 'non_optional', 'non_nullable', 'non_nullish'])
 const OPTIONAL_WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable'])
+/** Whether a wrapper lets `undefined` and `null` through (true) or rejects them (false). Unlisted ones defer to the schema they wrap. */
+const EMPTY_RULES = new Map<string, { undefined?: boolean, null?: boolean }>([
+  ['optional', { undefined: true }],
+  ['undefinedable', { undefined: true }],
+  ['nullable', { null: true }],
+  ['nullish', { undefined: true, null: true }],
+  ['non_optional', { undefined: false }],
+  ['non_nullable', { null: false }],
+  ['non_nullish', { undefined: false, null: false }],
+])
+
+/** Whether `schema` accepts `value`. A pipe action that throws on an empty value it never expected counts as a rejection. */
+function runsClean(schema: v.GenericSchema, value: null | undefined) {
+  try {
+    return v.is(schema, value)
+  }
+  catch {
+    return false
+  }
+}
+
+/** The outermost wrapper with a rule for `value` decides. `levels` runs outer to inner. */
+function accepts(levels: SchemaNode[], value: 'undefined' | 'null') {
+  for (const level of levels) {
+    // Pipe actions on a wrapper also run on `undefined` and `null`, so only running them can tell.
+    if (level.pipe?.some(item => item.kind !== 'schema' && item.kind !== 'metadata')) {
+      // SAFETY: a schema without `async` is a sync Valibot schema.
+      return !level.async && runsClean(level as v.GenericSchema, value === 'null' ? null : undefined)
+    }
+    const rule = EMPTY_RULES.get(level.type)?.[value]
+    if (rule !== undefined) return rule
+  }
+  return false
+}
 const OBJECTS = new Set(['object', 'loose_object', 'strict_object'])
 /** Schemas Formisch can't build a field store for. `<FAutoForm>` edits them as JSON. */
 const UNSUPPORTED = new Set(['record', 'object_with_rest', 'tuple_with_rest'])
@@ -94,7 +131,7 @@ const UiMetadata = v.object({
   hidden: v.fallback(v.optional(v.boolean()), undefined),
   colSpan: v.fallback(v.optional(v.number()), undefined),
   disabled: v.fallback(v.optional(v.boolean()), undefined),
-  type: v.fallback(v.optional(v.picklist(['textarea', 'json'])), undefined),
+  type: v.fallback(v.optional(v.picklist(['textarea', 'password', 'json'])), undefined),
 })
 const OptionValue = v.union([v.string(), v.number()])
 const LiteralSchema = v.object({ type: v.literal('literal'), literal: OptionValue })
@@ -109,8 +146,13 @@ function readPipe(schema: SchemaNode, ui: FieldConfig, constraints: FieldConstra
   const description = v.getDescription(schema)
   if (title) ui.label = title
   if (description) ui.description = description
+  readConstraints(schema.pipe, constraints)
+}
 
-  for (const action of schema.pipe ?? []) {
+/** Reads validation actions, including those of a piped schema reused inside another pipe. */
+function readConstraints(pipe: readonly PipeItem[] | undefined, constraints: FieldConstraints) {
+  for (const action of pipe ?? []) {
+    if (action.kind === 'schema') readConstraints(action.pipe, constraints)
     if (action.kind !== 'validation') continue
     switch (action.type) {
       case 'min_value':
@@ -179,6 +221,7 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
     inner = inner.wrapped
     levels.push(inner)
   }
+  const clearsTo = accepts(levels, 'undefined') ? 'undefined' : accepts(levels, 'null') ? 'null' : undefined
   // Innermost first so metadata on the outer schema wins.
   for (const level of levels.reverse()) readPipe(level, ui, constraints)
   const fieldConfigs = config
@@ -187,9 +230,10 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
   const options = enumOptions(inner)
   const { type: uiType, label, ...rest } = ui
   let type = resolveType(inner, options)
-  if (uiType === 'json' || (uiType === 'textarea' && type === 'string')) type = uiType
+  if (uiType === 'json' || ((uiType === 'textarea' || uiType === 'password') && type === 'string')) type = uiType
 
   const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, constraints }
+  if (clearsTo) field.clearsTo = clearsTo
   if (options) field.options = options
   if (type === 'object' && inner.entries) field.fields = resolveEntries(inner.entries, key, config)
   if (type === 'array' && inner.item) field.item = resolveField(inner.item, '', key, config, true)
@@ -226,27 +270,28 @@ export function introspectSchema(schema: AnySchema, fieldConfig?: Record<string,
 
 /**
  * Returns a copy of `schema` that Formisch can build a form store for: every
- * schema Formisch rejects (e.g. `v.record`) is swapped for an `unknown` schema
- * that still validates with the original. The input schema is not modified.
+ * schema Formisch rejects (e.g. `v.record`) is swapped for an `unknown` schema.
+ * The copy still validates with the original schema, so pipes, fallbacks and
+ * messages keep working. The input schema is not modified.
  */
 export function toFormSchema<TSchema extends AnySchema>(schema: TSchema): TSchema {
-  const copy = wrapUnsupported(schema)
-  // SAFETY: the copy has every property of `schema`; only nested schemas Formisch rejects are swapped for
-  // schemas that accept and output the same values, so it still satisfies `TSchema`.
+  const copy = { ...swapUnsupported(schema) }
+  // Formisch validates the whole form with the root schema.
+  copy['~run'] = schema.async
+    ? async (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atStore(schema, await schema['~run'](dataset, config))
+    : (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => atStore(schema, schema['~run'](dataset, config))
+  // SAFETY: the copy has every property of `schema` and validates with it; only nested schemas Formisch
+  // rejects are swapped for `unknown` ones that Formisch uses to build its stores.
   return copy as TSchema
 }
 
-function wrapUnsupported(schema: SchemaNode): SchemaNode {
-  if (UNSUPPORTED.has(schema.type)) {
-    // Formisch sees a plain value field; validation still runs the original schema.
-    return schema.async
-      ? { ...v.unknown(), 'async': true, '~run': schema['~run'].bind(schema) }
-      : { ...v.unknown(), '~run': schema['~run'].bind(schema) }
-  }
+/** Swaps every schema Formisch rejects for an `unknown` schema, which Formisch edits as a single value. */
+function swapUnsupported(schema: SchemaNode): SchemaNode {
+  if (UNSUPPORTED.has(schema.type)) return v.unknown()
   if (schema.entries) {
     let changed = false
     const entries = Object.fromEntries(Object.entries(schema.entries).map(([key, entry]) => {
-      const next = wrapUnsupported(entry)
+      const next = swapUnsupported(entry)
       changed ||= next !== entry
       return [key, next]
     }))
@@ -255,8 +300,22 @@ function wrapUnsupported(schema: SchemaNode): SchemaNode {
   for (const prop of ['item', 'wrapped'] as const) {
     const child = schema[prop]
     if (!child) continue
-    const next = wrapUnsupported(child)
+    const next = swapUnsupported(child)
     return next === child ? schema : { ...schema, [prop]: next }
   }
   return schema
+}
+
+/** Formisch has no store below a swapped schema, so its issues must point at that field to be shown. */
+function atStore(schema: SchemaNode, dataset: v.OutputDataset<unknown, v.BaseIssue<unknown>>) {
+  for (const issue of dataset.issues ?? []) {
+    let node: SchemaNode | undefined = schema
+    const end = issue.path?.findIndex(({ key }) => {
+      node = node?.entries?.[String(key)] ?? node?.item
+      while (node && WRAPPERS.has(node.type)) node = node.wrapped
+      return Boolean(node && UNSUPPORTED.has(node.type))
+    }) ?? -1
+    if (end !== -1) Object.assign(issue, { path: issue.path!.slice(0, end + 1) })
+  }
+  return dataset
 }
