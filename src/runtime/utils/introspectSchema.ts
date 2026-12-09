@@ -57,8 +57,8 @@ export interface ResolvedField extends Omit<FieldConfig, 'type' | 'label'> {
   type: FieldType
   label: string
   required: boolean
-  /** Accepts `null` but not `undefined` (`v.nullable()`), so a cleared input stores `null`. */
-  nullable: boolean
+  /** What a cleared input stores: the empty value the field's wrappers accept, else the input's own `''`. */
+  clearsTo?: 'undefined' | 'null'
   constraints: FieldConstraints
   /** Choices of an `enum` field. */
   options?: FieldOption[]
@@ -81,7 +81,25 @@ type SchemaNode = AnySchema & {
 
 const WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable', 'non_optional', 'non_nullable', 'non_nullish'])
 const OPTIONAL_WRAPPERS = new Set(['optional', 'exact_optional', 'nullable', 'nullish', 'undefinedable'])
-const UNDEFINED_WRAPPERS = new Set(['optional', 'exact_optional', 'nullish', 'undefinedable'])
+/** Whether a wrapper lets `undefined` and `null` through (true) or rejects them (false). Unlisted ones defer to the schema they wrap. */
+const EMPTY_RULES: Record<string, { undefined?: boolean, null?: boolean }> = {
+  optional: { undefined: true },
+  undefinedable: { undefined: true },
+  nullable: { null: true },
+  nullish: { undefined: true, null: true },
+  non_optional: { undefined: false },
+  non_nullable: { null: false },
+  non_nullish: { undefined: false, null: false },
+}
+
+/** The outermost wrapper with a rule for `value` decides. `levels` runs outer to inner. */
+function accepts(levels: SchemaNode[], value: 'undefined' | 'null') {
+  for (const level of levels) {
+    const rule = EMPTY_RULES[level.type]?.[value]
+    if (rule !== undefined) return rule
+  }
+  return false
+}
 const OBJECTS = new Set(['object', 'loose_object', 'strict_object'])
 /** Schemas Formisch can't build a field store for. `<FAutoForm>` edits them as JSON. */
 const UNSUPPORTED = new Set(['record', 'object_with_rest', 'tuple_with_rest'])
@@ -188,7 +206,7 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
     inner = inner.wrapped
     levels.push(inner)
   }
-  const nullable = levels.some(level => level.type === 'nullable') && !levels.some(level => UNDEFINED_WRAPPERS.has(level.type))
+  const clearsTo = accepts(levels, 'undefined') ? 'undefined' : accepts(levels, 'null') ? 'null' : undefined
   // Innermost first so metadata on the outer schema wins.
   for (const level of levels.reverse()) readPipe(level, ui, constraints)
   const fieldConfigs = config
@@ -199,7 +217,8 @@ function resolveField(schema: SchemaNode, name: string, key: string, config: Rec
   let type = resolveType(inner, options)
   if (uiType === 'json' || ((uiType === 'textarea' || uiType === 'password') && type === 'string')) type = uiType
 
-  const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, nullable, constraints }
+  const field: ResolvedField = { ...rest, key, name, type, label: isItem ? '' : label ?? humanize(name), required, constraints }
+  if (clearsTo) field.clearsTo = clearsTo
   if (options) field.options = options
   if (type === 'object' && inner.entries) field.fields = resolveEntries(inner.entries, key, config)
   if (type === 'array' && inner.item) field.item = resolveField(inner.item, '', key, config, true)

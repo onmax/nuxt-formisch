@@ -70,7 +70,7 @@ describe('FAutoForm', async () => {
     await form.getByText('Too short').waitFor()
 
     await name.fill('Grace')
-    await form.locator('textarea').fill('{')
+    await form.getByLabel('Settings').fill('{')
     await form.getByRole('button', { name: 'Submit' }).click()
     await form.getByText('Invalid JSON').waitFor()
     await page.waitForTimeout(500)
@@ -78,15 +78,17 @@ describe('FAutoForm', async () => {
 
     await form.getByRole('button', { name: 'Add Tag' }).click()
     await form.locator('input').nth(1).fill('math')
-    await form.locator('textarea').fill('{ "retries": 3 }')
+    await form.getByLabel('Settings').fill('{ "retries": 3 }')
+    await form.getByLabel('Note').fill('""')
     await form.getByLabel('Contact').fill('x')
     await form.getByLabel('Contact').fill('')
     await form.getByRole('button', { name: 'Submit' }).click()
 
     await page.waitForFunction(() => document.querySelector('#submitted')?.textContent?.includes('Grace'))
-    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 }, agree: false })
+    expect(JSON.parse(await page.locator('#submitted').textContent() ?? '')).toEqual({ name: 'Grace', tags: ['math'], settings: { retries: 3 }, agree: false, note: '' })
     await page.close()
   }, 30_000)
+
 
   it('shows errors of an object schema on its fieldset', async () => {
     const page = await createPage('/')

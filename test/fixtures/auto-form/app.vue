@@ -33,6 +33,7 @@ const submitSchema = v.object({
   settings: v.record(v.string(), v.number()),
   agree: v.boolean(),
   contact: v.optional(v.pipe(v.string(), v.email())),
+  note: v.optional(v.unknown()),
 })
 const rangeSchema = v.object({
   range: v.pipe(v.object({ from: v.number(), to: v.number() }), v.check(range => range.from < range.to, 'From must be before To')),
@@ -95,5 +96,7 @@ const inferredSchema = jsonToValibotSchema(inferred)
         :field-config="{ address: { disabled: true } }"
       />
     </section>
+
+
   </div>
 </template>

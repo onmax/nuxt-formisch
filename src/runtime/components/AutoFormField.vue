@@ -36,8 +36,9 @@ const option = computed(() => field.options?.find(option => option.value === inp
 function update(value: unknown) {
   if (!store) return
   // A cleared input stores the empty value the schema accepts: `''` fails `v.optional(v.pipe(v.string(), v.email()))`.
-  const cleared = value === '' || (field.type === 'number' && value === null)
-  const next = cleared && (field.type === 'number' || !field.required) ? (field.nullable ? null : undefined) : value
+  // Parsed JSON is stored as typed, so a JSON `""` stays a string.
+  const cleared = field.type !== 'json' && (value === '' || (field.type === 'number' && value === null))
+  const next = !cleared ? value : field.clearsTo === 'null' ? null : field.clearsTo || field.type === 'number' ? undefined : value
   // SAFETY: Formisch can't type a runtime path. `field.type` picked an input that emits the schema's type.
   store.input = next as never
 }
