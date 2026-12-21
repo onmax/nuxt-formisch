@@ -7,80 +7,121 @@ export interface JsonToValibotSchemaOptions {
 }
 
 const HTTP_URL = /^https?:\/\/\S+$/
-const STRING_FORMATS = [
-  v.pipe(v.string(), v.email()),
-  v.pipe(v.string(), v.regex(HTTP_URL), v.url()),
-  v.pipe(v.string(), v.isoDate()),
-  v.pipe(v.string(), v.isoTimestamp()),
-]
+const PLAIN_STRING = v.string()
+const EMAIL_SCHEMA = v.pipe(v.string(), v.email())
+const URL_SCHEMA = v.pipe(v.string(), v.regex(HTTP_URL), v.url())
+const ISO_DATE_SCHEMA = v.pipe(v.string(), v.isoDate())
+const ISO_TIMESTAMP_SCHEMA = v.pipe(v.string(), v.isoTimestamp())
 
 function inferString(value: string): v.GenericSchema<string> {
-  return STRING_FORMATS.find(schema => v.is(schema, value)) ?? v.string()
+  if (value.includes('@') && v.is(EMAIL_SCHEMA, value)) return EMAIL_SCHEMA
+  if ((value.startsWith('http://') || value.startsWith('https://')) && v.is(URL_SCHEMA, value)) return URL_SCHEMA
+  if (value.length >= 10 && value.charCodeAt(4) === 45) {
+    const first = value.charCodeAt(0)
+    if (first >= 48 && first <= 57) {
+      if (v.is(ISO_DATE_SCHEMA, value)) return ISO_DATE_SCHEMA
+      if (v.is(ISO_TIMESTAMP_SCHEMA, value)) return ISO_TIMESTAMP_SCHEMA
+    }
+  }
+  return PLAIN_STRING
 }
 
 type JsonKind = 'null' | 'string' | 'number' | 'boolean' | 'array' | 'object' | 'other'
 
-const Json = {
-  string: v.string(),
-  number: v.number(),
-  boolean: v.boolean(),
-  array: v.array(v.unknown()),
-  object: v.record(v.string(), v.unknown()),
-}
-
 function kindOf(value: unknown): JsonKind {
   if (value === null || value === undefined) return 'null'
-  if (v.is(Json.string, value)) return 'string'
-  if (v.is(Json.number, value)) return 'number'
-  if (v.is(Json.boolean, value)) return 'boolean'
-  // Arrays first: they also pass the record check.
-  if (v.is(Json.array, value)) return 'array'
-  if (v.is(Json.object, value)) return 'object'
-  return 'other'
+  switch (typeof value) {
+    case 'string': return 'string'
+    case 'number': return Number.isNaN(value) ? 'other' : 'number'
+    case 'boolean': return 'boolean'
+    case 'object': return Array.isArray(value) ? 'array' : 'object'
+    default: return 'other'
+  }
 }
 
 function inferArray(items: unknown[], depth: number, maxDepth: number): v.GenericSchema {
-  const present = items.filter(item => kindOf(item) !== 'null')
+  const present: unknown[] = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (item !== null && item !== undefined) present.push(item)
+  }
   const item = inferItem(present, depth, maxDepth)
   return v.array(present.length < items.length ? v.nullable(item) : item)
 }
 
 /** Infers from the first item, or falls back to a wider schema when another item fails it or loses keys to it. */
 function inferItem(present: unknown[], depth: number, maxDepth: number): v.GenericSchema {
-  const kinds = new Set(present.map(kindOf))
-  if (kinds.size === 0) return v.string()
-  if (kinds.size > 1) return v.any()
+  if (!present.length) return v.string()
+  const firstKind = kindOf(present[0])
+  for (let i = 1; i < present.length; i++) {
+    if (kindOf(present[i]) !== firstKind) return v.any()
+  }
+  if (firstKind === 'number') return depth + 1 > maxDepth ? v.any() : v.number()
+  if (firstKind === 'boolean') return depth + 1 > maxDepth ? v.any() : v.boolean()
   const item = infer(present[0], depth + 1, maxDepth)
-  if (present.every(value => keeps(item, value))) return item
-  return kinds.has('string') ? v.string() : v.any()
+  if (firstKind === 'string') {
+    if (item === PLAIN_STRING || item.type === 'any') return item
+    for (let i = 1; i < present.length; i++) {
+      if (!v.is(item, present[i])) return v.string()
+    }
+    return item
+  }
+  if (firstKind === 'other') return item
+  for (let i = 0; i < present.length; i++) {
+    if (!keeps(item, present[i])) return v.any()
+  }
+  return item
 }
 
 /** Whether `schema` accepts `value` and outputs it unchanged. `v.object()` passes extra keys but strips them. */
 function keeps(schema: v.GenericSchema, value: unknown) {
   const result = v.safeParse(schema, value)
-  return result.success && JSON.stringify(result.output, sortKeys) === JSON.stringify(value, sortKeys)
+  return result.success && sameJsonValue(result.output, value)
 }
 
-/** A `JSON.stringify` replacer that ignores key order. Arrays stay arrays, so `v.object()` turning one into `{}` is caught. */
-function sortKeys(_key: string, value: unknown) {
-  return !Array.isArray(value) && v.is(Json.object, value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null)
+    return Number.isNaN(a) && Number.isNaN(b)
+  if (typeof Reflect.get(a, 'toJSON') === 'function' || typeof Reflect.get(b, 'toJSON') === 'function')
+    return JSON.stringify(a) === JSON.stringify(b)
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {
+      if (!sameJsonValue(a[i], b[i])) return false
+    }
+    return true
+  }
+  if (Array.isArray(b)) return false
+  let aCount = 0
+  for (const [key, aVal] of Object.entries(a)) {
+    if (aVal === undefined) continue
+    aCount++
+    if (!Object.hasOwn(b, key) || !sameJsonValue(aVal, Reflect.get(b, key))) return false
+  }
+  let bCount = 0
+  for (const [, bVal] of Object.entries(b)) {
+    if (bVal !== undefined) bCount++
+  }
+  return aCount === bCount
 }
 
 function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema {
   if (depth > maxDepth) return v.any()
   if (value === null || value === undefined) return v.nullable(v.any())
-  if (v.is(Json.string, value)) return inferString(value)
-  if (v.is(Json.number, value)) return v.number()
-  if (v.is(Json.boolean, value)) return v.boolean()
-  // Arrays first: they also pass the record check.
-  if (v.is(Json.array, value)) return inferArray(value, depth, maxDepth)
-  if (v.is(Json.object, value)) {
-    return v.object(Object.fromEntries(Object.entries(value).map(([key, entry]) => {
-      const schema = infer(entry, depth + 1, maxDepth)
-      return [key, v.pipe(schema, v.title(humanize(key)))]
-    })))
+  switch (typeof value) {
+    case 'string': return inferString(value)
+    case 'number': return Number.isNaN(value) ? v.any() : v.number()
+    case 'boolean': return v.boolean()
+    case 'object': {
+      if (Array.isArray(value)) return inferArray(value, depth, maxDepth)
+      return v.object(Object.fromEntries(Object.entries(value).map(([key, entry]) => {
+        const schema = infer(entry, depth + 1, maxDepth)
+        return [key, v.pipe(schema, v.title(humanize(key)))]
+      })))
+    }
+    default: return v.any()
   }
-  return v.any()
 }
 
 /**
