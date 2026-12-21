@@ -75,4 +75,12 @@ describe('jsonToValibotSchema', () => {
     const sample = { email: 'ada@example.com', site: 'https://ada.dev', born: '1815-12-10', at: '2024-01-15T10:30:00Z', tags: ['a'], meta: null, n: 1 }
     expect(v.safeParse(jsonToValibotSchema(sample), sample).success).toBe(true)
   })
+
+  it('handles NaN, undefined object keys, and key-reordered nested objects consistently', () => {
+    expect(jsonToValibotSchema(Number.NaN).type).toBe('any')
+    expect(node(jsonToValibotSchema([{ a: 1 }, { a: 2, b: undefined }])).item?.type).toBe('object')
+    expect(node(jsonToValibotSchema([{ a: 1, b: undefined }, { a: 2 }])).item?.type).toBe('any')
+    expect(node(jsonToValibotSchema([{ x: { a: 1, b: 2 } }, { x: { b: 4, a: 3 } }])).item?.type).toBe('object')
+    expect(node(jsonToValibotSchema([{ a: 1 }, { a: 2, extra: true }])).item?.type).toBe('any')
+  })
 })
