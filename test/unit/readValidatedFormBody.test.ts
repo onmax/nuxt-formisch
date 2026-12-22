@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { createApp, defineEventHandler, toWebHandler } from 'h3'
 import { readValidatedFormBody } from '../../src/runtime/server/utils/readValidatedFormBody.nitro2'
 
@@ -8,10 +9,14 @@ const schema = v.object({
   age: v.pipe(v.string(), v.toNumber(), v.minValue(18, 'Too young')),
 })
 
-const handler = toWebHandler(createApp().use(defineEventHandler(event => readValidatedFormBody(event, schema))))
+function makeHandler<TSchema extends StandardSchemaV1>(targetSchema: TSchema) {
+  return toWebHandler(createApp().use(defineEventHandler(event => readValidatedFormBody(event, targetSchema))))
+}
 
-function post(body: string, type: string) {
-  return handler(new Request('http://localhost/', { method: 'POST', headers: { 'content-type': type }, body }))
+const handler = makeHandler(schema)
+
+function post(body: string, type: string, target = handler) {
+  return target(new Request('http://localhost/', { method: 'POST', headers: { 'content-type': type }, body }))
 }
 
 describe('readValidatedFormBody on nitro 2', () => {
@@ -34,5 +39,79 @@ describe('readValidatedFormBody on nitro 2', () => {
       { message: 'Invalid email', path: ['email'] },
       { message: 'Too young', path: ['age'] },
     ])
+  })
+
+  it('preserves numeric array indexes and empty form-level paths in issues', async () => {
+    const nestedSchema = v.pipe(
+      v.object({
+        members: v.array(v.object({ name: v.pipe(v.string(), v.minLength(2, 'Name too short')) })),
+      }),
+      v.check(input => input.members.length >= 2, 'Need at least two members'),
+    )
+    const nestedHandler = makeHandler(nestedSchema)
+
+    const nestedRes = await post(JSON.stringify({ members: [{ name: 'A' }, { name: 'Ada' }] }), 'application/json', nestedHandler)
+    expect(nestedRes.status).toBe(400)
+    const nestedErr = await nestedRes.json()
+    expect(nestedErr.data.issues).toEqual([
+      { message: 'Name too short', path: ['members', 0, 'name'] },
+    ])
+
+    const rootRes = await post(JSON.stringify({ members: [{ name: 'Ada' }] }), 'application/json', nestedHandler)
+    expect(rootRes.status).toBe(400)
+    const rootErr = await rootRes.json()
+    expect(rootErr.data.issues).toEqual([
+      { message: 'Need at least two members', path: [] },
+    ])
+  })
+
+  it('supports async Standard Schema v1 with raw keys, path segments, and empty issues fallback', async () => {
+    const asyncStandard: StandardSchemaV1<unknown, { ok: boolean }> = {
+      '~standard': {
+        version: 1,
+        vendor: 'custom',
+        async validate(input) {
+          if (typeof input === 'object' && input !== null && 'empty' in input) {
+            return { issues: [] }
+          }
+          return {
+            issues: [
+              { message: 'Mixed path', path: ['rows', { key: 1 }, 'label'] },
+              { message: 'Form level' },
+            ],
+          }
+        },
+      },
+    }
+    let thrown: unknown
+    const standardHandler = toWebHandler(createApp().use(defineEventHandler(async (event) => {
+      try {
+        return await readValidatedFormBody(event, asyncStandard)
+      }
+      catch (error) {
+        thrown = error
+        throw error
+      }
+    })))
+
+    const mixedRes = await post(JSON.stringify({ ok: false }), 'application/json', standardHandler)
+    expect(mixedRes.status).toBe(400)
+    expect(thrown).toMatchObject({ statusCode: 400, statusMessage: 'Validation Error', message: 'Mixed path' })
+    const mixedErr = await mixedRes.json()
+    expect(mixedErr.data.issues).toEqual([
+      { message: 'Mixed path', path: ['rows', 1, 'label'] },
+      { message: 'Form level', path: [] },
+    ])
+
+    const emptyRes = await post(JSON.stringify({ empty: true }), 'application/json', standardHandler)
+    expect(emptyRes.status).toBe(400)
+    expect(thrown).toMatchObject({ statusCode: 400, statusMessage: 'Validation Error', message: 'Validation Error' })
+    const emptyErr = await emptyRes.json()
+    expect(emptyErr.data.issues).toEqual([])
+  })
+
+  it('rejects malformed JSON bodies with 400', async () => {
+    const response = await post('{invalid-json', 'application/json')
+    expect(response.status).toBe(400)
   })
 })

@@ -151,6 +151,39 @@ describe('introspectSchema', () => {
   it('throws for non-object schemas', () => {
     expect(() => introspectSchema(v.string())).toThrow('expects a Valibot object schema, got "string"')
   })
+
+  it('accepts looseObject and strictObject schemas', () => {
+    expect(introspectSchema(v.looseObject({ name: v.string() }))[0]).toMatchObject({ key: 'name', type: 'string' })
+    expect(introspectSchema(v.strictObject({ count: v.number() }))[0]).toMatchObject({ key: 'count', type: 'number' })
+  })
+
+  it('filters numeric enum reverse mappings and keeps numeric option values', () => {
+    const Priority = { Low: 1, High: 2, 1: 'Low', 2: 'High' } as const
+    const [priority] = introspectSchema(v.object({ priority: v.enum(Priority) }))
+    expect(priority).toMatchObject({
+      type: 'enum',
+      options: [
+        { label: 'Low', value: 1 },
+        { label: 'High', value: 2 },
+      ],
+    })
+  })
+
+  it('limits textarea and password overrides to strings while allowing json on any type and ignoring invalid metadata', () => {
+    const [count, secret, rawNumber, messy] = introspectSchema(v.object({
+      count: v.pipe(v.number(), v.metadata({ type: 'textarea' })),
+      secret: v.pipe(v.string(), v.metadata({ type: 'password' })),
+      rawNumber: v.pipe(v.number(), v.metadata({ type: 'json' })),
+      messy: v.pipe(v.string(), v.metadata({ order: 'not-a-number', hidden: 'yes', type: 'bogus', colSpan: '2' })),
+    }))
+    expect(count!.type).toBe('number')
+    expect(secret!.type).toBe('password')
+    expect(rawNumber!.type).toBe('json')
+    expect(messy).toMatchObject({ key: 'messy', type: 'string' })
+    expect(messy!.order).toBeUndefined()
+    expect(messy!.hidden).toBeUndefined()
+    expect(messy!.colSpan).toBeUndefined()
+  })
 })
 
 describe('toFormSchema', () => {
@@ -189,5 +222,18 @@ describe('toFormSchema', () => {
     const form = useForm({ schema: toFormSchema(schema), initialInput })
     await validate(form)
     expect(getErrors(form, { path } as never)).toEqual(['Too short'])
+  })
+
+  it('validates async schemas and routes nested record issues to the record field', async () => {
+    const asyncSchema = v.pipeAsync(
+      v.objectAsync({
+        name: v.string(),
+        tags: v.recordAsync(v.string(), v.pipeAsync(v.string(), v.checkAsync(async value => value.length >= 2, 'Async too short'))),
+      }),
+      v.checkAsync(async input => input.name.length > 0),
+    )
+    const form = useForm({ schema: toFormSchema(asyncSchema), initialInput: { name: 'Ada', tags: { x: 'a' } } })
+    await validate(form)
+    expect(getErrors(form, { path: ['tags'] } as never)).toEqual(['Async too short'])
   })
 })
