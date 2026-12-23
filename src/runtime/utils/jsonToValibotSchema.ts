@@ -136,8 +136,17 @@ function infer(value: unknown, depth: number, maxDepth: number): v.GenericSchema
  * <FAutoForm :schema="jsonToValibotSchema(settings)" :initial-input="settings" />
  * ```
  */
-export function jsonToValibotSchema(value: Record<string, unknown>, options?: JsonToValibotSchemaOptions): v.GenericSchema<Record<string, unknown>>
-export function jsonToValibotSchema(value: unknown, options?: JsonToValibotSchemaOptions): v.GenericSchema
-export function jsonToValibotSchema(value: unknown, options: JsonToValibotSchemaOptions = {}): v.GenericSchema {
-  return infer(value, 0, options.maxDepth ?? 10)
+type NonObjectRecord = readonly unknown[] | ((...args: never[]) => unknown)
+
+type InferredSchema<T> = [T] extends [never]
+  ? v.GenericSchema
+  : [T] extends [object]
+      ? [Extract<T, NonObjectRecord>] extends [never]
+          ? v.GenericSchema<Record<string, unknown>>
+          : v.GenericSchema
+      : v.GenericSchema
+
+export function jsonToValibotSchema<T>(value: T, options: JsonToValibotSchemaOptions = {}): InferredSchema<T> {
+  // SAFETY: non-array, non-function objects infer to `v.object(...)`, which matches `v.GenericSchema<Record<string, unknown>>`.
+  return infer(value, 0, options.maxDepth ?? 10) as InferredSchema<T>
 }
