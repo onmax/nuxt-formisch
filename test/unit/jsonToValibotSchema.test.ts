@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import * as v from 'valibot'
+import type { FormSchema } from '@formisch/vue'
 import { jsonToValibotSchema } from '../../src/runtime/utils/jsonToValibotSchema'
 import { introspectSchema } from '../../src/runtime/utils/introspectSchema'
 
@@ -82,5 +83,25 @@ describe('jsonToValibotSchema', () => {
     expect(node(jsonToValibotSchema([{ a: 1, b: undefined }, { a: 2 }])).item?.type).toBe('any')
     expect(node(jsonToValibotSchema([{ x: { a: 1, b: 2 } }, { x: { b: 4, a: 3 } }])).item?.type).toBe('object')
     expect(node(jsonToValibotSchema([{ a: 1 }, { a: 2, extra: true }])).item?.type).toBe('any')
+  })
+
+  it('returns a FormSchema-compatible type for typed interfaces while keeping arrays and functions generic', () => {
+    interface Settings {
+      retries: number
+      endpoint: string
+    }
+    const settings: Settings = { retries: 3, endpoint: 'https://api.example.com' }
+    const objectSchema = jsonToValibotSchema(settings)
+    expectTypeOf(objectSchema).toExtend<FormSchema>()
+    expect(v.parse(objectSchema, settings)).toEqual(settings)
+
+    const arraySchema = jsonToValibotSchema([1, 2])
+    expectTypeOf(arraySchema).toEqualTypeOf<v.GenericSchema>()
+
+    const fnSchema = jsonToValibotSchema(() => 1)
+    expectTypeOf(fnSchema).toEqualTypeOf<v.GenericSchema>()
+
+    const unionSchema = jsonToValibotSchema(settings as Settings | number[])
+    expectTypeOf(unionSchema).toEqualTypeOf<v.GenericSchema>()
   })
 })
