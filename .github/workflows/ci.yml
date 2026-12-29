@@ -35,7 +35,7 @@ jobs:
       - run: pnpm dev:prepare
       - run: pnpm typecheck
       - run: pnpm check:doctor
-      - run: pnpm exec playwright-core install --with-deps chromium
+      - run: pnpm exec playwright-core install --with-deps --only-shell chromium
       - run: pnpm test
       # Builds dist and checks the packed package with publint
       - run: pnpm validate
