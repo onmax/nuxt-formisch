@@ -1,5 +1,4 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
-import { object, unknown, number, is } from 'valibot'
 
 /** One validation problem, as sent to the client in `error.data.issues`. */
 export interface FormIssue {
@@ -13,12 +12,9 @@ export interface FormValidationErrorData {
   issues: FormIssue[]
 }
 
-const PathSegment = object({ key: unknown() })
-const NumberKey = number()
-
-function toPathKey(segment: unknown): string | number {
-  const key = is(PathSegment, segment) ? segment.key : segment
-  return is(NumberKey, key) ? key : String(key)
+function toPathKey(segment: PropertyKey | StandardSchemaV1.PathSegment): string | number {
+  const key = typeof segment === 'object' ? segment.key : segment
+  return typeof key === 'number' && !Number.isNaN(key) ? key : String(key)
 }
 
 export function toFormIssues(issues: ReadonlyArray<StandardSchemaV1.Issue>): FormIssue[] {

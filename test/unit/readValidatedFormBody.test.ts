@@ -65,6 +65,35 @@ describe('readValidatedFormBody on nitro 2', () => {
     ])
   })
 
+  it('reads each nested issue key once and preserves every index', async () => {
+    let reads = 0
+    const index = (value: number) => ({
+      get key() {
+        reads++
+        return value
+      },
+    })
+    const nestedHandler = makeHandler({
+      '~standard': {
+        version: 1,
+        vendor: 'custom',
+        validate: () => ({
+          issues: [
+            { message: 'Required', path: ['groups', index(1), 'members', index(0), 'name'] },
+            { message: 'Invalid', path: ['groups', index(1), 'members', index(2), 'email'] },
+          ],
+        }),
+      },
+    })
+
+    const response = await post('{}', 'application/json', nestedHandler)
+    expect((await response.json()).data.issues).toEqual([
+      { message: 'Required', path: ['groups', 1, 'members', 0, 'name'] },
+      { message: 'Invalid', path: ['groups', 1, 'members', 2, 'email'] },
+    ])
+    expect(reads).toBe(4)
+  })
+
   it('supports async Standard Schema v1 with raw keys, path segments, and empty issues fallback', async () => {
     const asyncStandard: StandardSchemaV1<unknown, { ok: boolean }> = {
       '~standard': {
